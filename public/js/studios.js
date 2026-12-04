@@ -37,17 +37,19 @@ export const STUDIOS = [
         status: 'Live scan',
         // "Horiz Console and Room", run 20261118-183213 (1.49M gaussians, SH3), encoded
         // with splat-transform 3.11.2:
-        //   -N -r 90,0,0 -m studio-b.sog
-        // The rotation bakes the capture's Z-up frame into the Y-down one the default
-        // [0, 0, 180] roll expects. It is Z-up rather than Y-down because spirula sfm
-        // uprighted it already (sparse/0/gauge.txt: "oriented 1 / up ground"), which the
-        // 1828 capture centres confirm — the operator's spread is 1.68 x 1.68 across two
-        // axes and only 0.55 across the third.
+        //   -N -r 90,0,0 -r 0,0,180 -m --sog-version 2 studio-b.sog
+        // Two rotations, because the capture arrives Z-up: spirula sfm uprighted it
+        // (sparse/0/gauge.txt: "oriented 1 / up ground"), and the 1828 capture centres
+        // agree — the operator's spread is 1.68 x 1.68 across two axes and only 0.55
+        // across the third. The 90 lays that Z-up frame down; the 180 is the roll the
+        // engine's default rotation would otherwise leave inverted. Check an encode by
+        // rendering the .sog with no rotation at all (splat-transform --camera-pos):
+        // upright there means upright in the viewer. See TEMPLATE.md gotcha 19.
         src: 'splats/studio-b/studio-b.sog',
         // phones and WebGL2: the same 1.49M with base colour only (adds -H 0), so the
-        // view-dependent colour re-bake never runs. 17.9 MB.
+        // view-dependent colour re-bake never runs. 18.4 MB.
         srcMobile: 'splats/studio-b/studio-b-mobile.sog',
-        start: { position: [0.539, 0.33, -0.862], target: [0.02, 0.049, 0.421] },
+        start: { position: [0.3, 0.5, -0.95], target: [-0.1, 0.1, 0.45] },
         fov: 90,
         // No walk block on purpose: gauge.txt reports "metric 0", so this scan has no
         // known scale and both eyeHeight and unitsPerMetre would be invented. It gets one

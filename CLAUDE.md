@@ -40,6 +40,12 @@ enough to slow the whole machine, with a clean console. Encode every scan with
 on any committed v3 asset (`npm run check:sog` to run it alone). Full recipe and
 the rest of the story: TEMPLATE.md § 1 and gotcha 18.
 
+Check a new scan's orientation by rendering the `.sog` with **no** rotation
+(`splat-transform out.sog --camera-pos … -w check.webp`): upright there means
+upright in the viewer. Do not apply `-r 0,0,180` to simulate the entity roll —
+splat-transform and the engine differ by exactly that roll, it cancels, and the
+answer comes out inverted. That mistake shipped Studio B upside down. Gotcha 19.
+
 ## The coordinate contract — measured, not guessed. Do not re-level.
 
 The `.sog` is **Y-down (up = −Y)**; orientation was set in LichtFeld Studio and

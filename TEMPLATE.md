@@ -35,7 +35,19 @@ splat-transform in.ply -N -m -H 0 --sog-version 2 out-mobile.sog # phones / WebG
 
 `-N` drops NaNs, `-m` orders by Morton code, `-H 0` strips the SH bands so the
 view-dependent colour re-bake never runs on a phone. Add `-r x,y,z` if the scan
-needs uprighting into the Y-down frame the 180° roll expects.
+needs uprighting — a Z-up capture takes `-r 90,0,0 -r 0,0,180`, as Studio B does.
+
+**Verify the orientation by rendering the `.sog` with no rotation at all:**
+
+```bash
+splat-transform out.sog --camera-pos <start.position> \
+  --camera-target <start.target> --camera-fov <fov> -w check.webp
+```
+
+Upright there means upright in the viewer. Do **not** apply `-r 0,0,180` to
+simulate the engine's roll — splat-transform and the engine differ by exactly
+that roll, so it cancels and you get the opposite answer. Gotcha 19 has the
+proof, and Studio B shipped upside down for want of this one line.
 
 v2 gives up opacity above 1, blind data and a 4th SH band. No scan here has
 any of those, and the file grows about 2%.
@@ -1265,6 +1277,31 @@ Both are small PRs against `gsplat-manager.js` and `gsplat-work-buffer.js`.
     Related: `lod-meta.json` carries its own `version` (currently 1) on a
     separate schema. That one is not a SOG version and the check skips it;
     the per-chunk `meta.json` files it points at are checked individually.
+
+19. **To check a scan's orientation, render the `.sog` with NO rotation. Do
+    not simulate the engine's 180° roll — you will get the opposite answer.**
+    The obvious verification is to apply `-r 0,0,180` in splat-transform,
+    reasoning that it reproduces what `setLocalEulerAngles(0, 0, 180)` does to
+    the entity. It does not: splat-transform's renderer and the engine differ
+    by exactly that roll, so the two cancel. Render the raw file and you see
+    what the viewer will show.
+
+    The proof is `studio-c.sog`, which is known good: rendered at its own
+    `start` pose with **no** rotation it is perfectly upright, and with
+    `-r 0,0,180` it hangs from the ceiling. Studio B shipped upside down
+    because it was verified the second way — the render looked right, which
+    meant the viewer would show it inverted, and inverted about Z also put the
+    authored `start` outside the room.
+
+    ```bash
+    # the check, in one line — upright here means upright in the viewer
+    splat-transform out.sog --camera-pos <start.position> \
+      --camera-target <start.target> --camera-fov <fov> -w check.webp
+    ```
+
+    Use a known-good scan as the control whenever a convention is in doubt.
+    Reasoning from the coordinate contract got this backwards; rendering
+    Studio C settled it in one image.
 
 ## A standalone page for one scan
 
