@@ -29,33 +29,29 @@
 //             "Click to enter" opens, and buttons in the window move between them (one scan in
 //             memory at a time). Deep link to a room with #studio-c/booth.
 
-// The placeholder rooms are generated (tools/make-placeholder.mjs), so their floor, scale and
-// furniture are known exactly: an 8 x 10 m room, floor at y = 0, metric, and two low plinths.
-const PLACEHOLDER_WALK = {
-    eyeHeight: 1.55,        // between the 1.4 and 1.9 m capture rings, per the Bluedio spec
-    floorY: 0,
-    unitsPerMetre: 1,
-    region: {
-        outer: [[-3.65, -4.65], [3.65, -4.65], [3.65, 4.65], [-3.65, 4.65]],   // walls inset 0.35 m
-        holes: [
-            { centre: [-2.2, -2.2], halfExtent: [0.35, 0.35], pad: 0.2 },    // 0.95 m plinth
-            { centre: [2.3, -1.2], halfExtent: [0.3, 0.3], pad: 0.18 }       // 0.6 m plinth
-        ],
-        falloff: 0.25
-    }
-};
-
 export const STUDIOS = [
     {
         id: 'b',
         letter: 'B',
         name: 'Studio B',
-        status: 'Placeholder room',
-        placeholder: true,
-        src: 'splats/studio-b/placeholder.ply',
-        start: { position: [0, 1.55, 3.8], target: [0, 1.55, 0] },
+        status: 'Live scan',
+        // "Horiz Console and Room", run 20261118-183213 (1.49M gaussians, SH3), encoded
+        // with splat-transform 3.11.2:
+        //   -N -r 90,0,0 -m studio-b.sog
+        // The rotation bakes the capture's Z-up frame into the Y-down one the default
+        // [0, 0, 180] roll expects. It is Z-up rather than Y-down because spirula sfm
+        // uprighted it already (sparse/0/gauge.txt: "oriented 1 / up ground"), which the
+        // 1828 capture centres confirm — the operator's spread is 1.68 x 1.68 across two
+        // axes and only 0.55 across the third.
+        src: 'splats/studio-b/studio-b.sog',
+        // phones and WebGL2: the same 1.49M with base colour only (adds -H 0), so the
+        // view-dependent colour re-bake never runs. 17.9 MB.
+        srcMobile: 'splats/studio-b/studio-b-mobile.sog',
+        start: { position: [0.539, 0.33, -0.862], target: [0.02, 0.049, 0.421] },
         fov: 90,
-        walk: PLACEHOLDER_WALK
+        // No walk block on purpose: gauge.txt reports "metric 0", so this scan has no
+        // known scale and both eyeHeight and unitsPerMetre would be invented. It gets one
+        // when a measured dimension pins the scale.
     },
     {
         id: 'c',
