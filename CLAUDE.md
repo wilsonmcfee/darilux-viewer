@@ -31,6 +31,15 @@ exactly like broken code. Test with the pane visible, or pump frames by hand
 (`app.update(1/60)` then `app.render()` — `update()` alone leaves the camera's
 view matrix stale). See TEMPLATE.md gotcha 13.
 
+## The asset contract — SOG v2, and the build enforces it
+
+`splat-transform --sog-version` defaults to **3**; the engine reads **2**. A v3
+asset does not error — it renders as one enormous blob and pins the GPU hard
+enough to slow the whole machine, with a clean console. Encode every scan with
+`--sog-version 2`. `npm run build` runs `tools/check-sog-version.mjs` and fails
+on any committed v3 asset (`npm run check:sog` to run it alone). Full recipe and
+the rest of the story: TEMPLATE.md § 1 and gotcha 18.
+
 ## The coordinate contract — measured, not guessed. Do not re-level.
 
 The `.sog` is **Y-down (up = −Y)**; orientation was set in LichtFeld Studio and

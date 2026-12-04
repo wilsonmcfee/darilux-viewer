@@ -21,6 +21,33 @@ typechecks it, so it cannot rot.
 
 ## 1. The asset
 
+### Encode it as SOG v2. Not the default.
+
+`splat-transform --sog-version` defaults to **3**. The engine reads **2**. Every
+asset here that works was encoded before that default flipped, so the trap sat
+unsprung until Studio B hit it in production.
+
+```bash
+# the recipe, for both the front page's zipped .sog and an unpacked demo asset
+splat-transform in.ply -N -m --sog-version 2 out.sog            # desktop
+splat-transform in.ply -N -m -H 0 --sog-version 2 out-mobile.sog # phones / WebGL2
+```
+
+`-N` drops NaNs, `-m` orders by Morton code, `-H 0` strips the SH bands so the
+view-dependent colour re-bake never runs on a phone. Add `-r x,y,z` if the scan
+needs uprighting into the Y-down frame the 180° roll expects.
+
+v2 gives up opacity above 1, blind data and a 4th SH band. No scan here has
+any of those, and the file grows about 2%.
+
+**A v3 asset does not fail loudly.** It loads, reports no error, and renders as
+one enormous blob while pinning the GPU hard enough to slow the whole machine —
+the engine misreads the means encoding and the codebooks, so every position and
+scale is garbage. `npm run build` now runs `tools/check-sog-version.mjs`, which
+fails the build on any committed v3 asset; run it alone with `npm run check:sog`.
+
+### Where it goes
+
 A `.sog` export is a zip of WebP textures. The viewer wants it **unpacked**, as a
 folder of textures beside a `meta.json`:
 
@@ -1221,6 +1248,23 @@ Both are small PRs against `gsplat-manager.js` and `gsplat-work-buffer.js`.
     on goes through a class (`.offscreen`), never inline. Companion to the
     hit-target lesson: a 22px dot is not a touch target, and the fix is a hit
     radius resolved on the canvas, not a bigger element.
+
+18. **A SOG v3 asset renders as a giant blob and pins the GPU — and nothing
+    errors.** `splat-transform --sog-version` defaults to 3; the engine reads
+    2. Given v3 it misreads the means encoding and the codebooks, so every
+    position and scale comes out garbage: a few enormous overlapping gaussians,
+    overdraw without limit, and a machine that slows down outside the browser
+    too. The console stays clean, the asset reports loaded, and the symptom
+    looks like a broken scan or a dying GPU rather than a flag. Every asset
+    committed before 2026 predates the flipped default, which is why this only
+    surfaced with Studio B. The fix is `--sog-version 2`; `npm run build` now
+    fails on a v3 asset via `tools/check-sog-version.mjs`. Same trap, same
+    words, already written down in `desk-site/web/viewer.js` — rediscovering it
+    cost a broken production deploy.
+
+    Related: `lod-meta.json` carries its own `version` (currently 1) on a
+    separate schema. That one is not a SOG version and the check skips it;
+    the per-chunk `meta.json` files it points at are checked individually.
 
 ## A standalone page for one scan
 

@@ -6,7 +6,8 @@
   "description": "Darilux Studio's 3D Gaussian splat viewer — a config-driven engine for interactive room captures (WebGPU with WebGL2 fallback, hero fly-ins, walk mode, touch controls), consumed by per-client sites.",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "check:sog": "node tools/check-sog-version.mjs",
+    "build": "npm run check:sog && tsc --noEmit && vite build",
     "preview": "vite preview --host"
   },
   "dependencies": {
