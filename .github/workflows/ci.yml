@@ -1,0 +1,36 @@
+# Runs the same build `deploy.yml` depends on, but on the pull request rather
+# than after the merge. `npm run build` is the project's only gate:
+# `check:sog` fails on a committed SOG v3 asset (the engine reads v2; a v3
+# asset renders as one GPU-pinning blob with a clean console) and `tsc
+# --noEmit` is the only typecheck in the repo — `npm run dev` does not
+# typecheck. Until this workflow existed both ran only inside the deploy job
+# on main, so a bad merge surfaced as a failed Pages publish.
+#
+# No `push: [main]` trigger: `deploy.yml` already runs this exact build on
+# every push to main, so adding one here would duplicate the work.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+# Build only — this workflow publishes nothing.
+permissions:
+  contents: read
+
+# A new push to the PR supersedes the run in flight.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22 # keep in step with deploy.yml
+          cache: npm
+      - run: npm ci
+      - run: npm run build
