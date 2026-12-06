@@ -3,7 +3,7 @@
 // One scan is held in memory at a time: loading a room releases the previous one.
 
 import * as pc from 'playcanvas';
-import { WalkControls } from './walk-controls.js';
+import { WalkControls, FLY_SECONDS, easeInOutCubic } from './walk-controls.js';
 
 const SHELL = new pc.Color(0x14 / 255, 0x10 / 255, 0x0c / 255);
 const DEG = Math.PI / 180;
@@ -46,6 +46,11 @@ export class Viewer {
     _cancelReady = null;
     _immersive = false;
     _studio = null;
+    // The live field of view, when it differs from the studio's own `fov`: a hero
+    // whose `pose.fov` tightens or widens the framing sets this, and Reset view
+    // (or a hero without one) hands it back. Null means "the studio's fov".
+    _fov = null;
+    _fovTween = null;
 
     constructor(canvas, surface, device, { stick } = {}) {
         this.surface = surface;
@@ -90,6 +95,7 @@ export class Viewer {
         app.on('update', (dt) => {
             const c = this.controls;
             c.update(dt);
+            if (this._fovTween) this._advanceFov(dt);
             camera.setPosition(c.position[0], c.position[1], c.position[2]);
             camera.setEulerAngles(c.pitch, c.yaw, 0);
         });
@@ -129,6 +135,27 @@ export class Viewer {
 
     resetView() {
         this.controls.reset();
+        // Reset view means the studio's opening framing, fov included.
+        this.setFov(null, { animate: false });
+    }
+
+    // Eased on the flight's own curve and duration (see flyTo). Writes the camera
+    // directly rather than calling _fit(): re-sizing the backing store once a frame
+    // to change one number is not free, and nothing else about the fit has moved.
+    _advanceFov(dt) {
+        const f = this._fovTween;
+        f.t = Math.min(1, f.t + dt / f.seconds);
+        f.live = f.from + (f.to - f.from) * easeInOutCubic(f.t);
+        if (!this._immersive) {
+            const cam = this.camera.camera;
+            cam.fov = f.live;
+            this.controls.mouseDegPerPx = 0.15 * cam.fov / 120;
+        }
+        if (f.t >= 1) {
+            this._fovTween = null;
+            this._fit();
+        }
+        this.app.renderNextFrame = true;
     }
 
     // called each frame the visitor walks, so the page can put away a hero card they've left
@@ -142,10 +169,72 @@ export class Viewer {
         return LITE_OVERRIDE ?? (this._immersive || pc.platform.mobile || this.deviceType !== 'webgpu');
     }
 
-    // glide to a hero pose, { position, target }
+    // Glide to a hero pose, { position, target, fov? }. A framing is as much the
+    // field of view as the position, so `pose.fov` travels with the flight and a
+    // hero without one eases back to the studio's. Runs to completion even if the
+    // visitor steers away mid-flight: a fov abandoned halfway is a framing nobody
+    // authored, where the destination's at least is.
     flyTo(pose) {
         this.controls.flyTo(pose);
+        this.setFov(pose.fov ?? null, { animate: true });
         this.app.renderNextFrame = true;
+    }
+
+    // Jump straight onto a pose, no flight — the pose bench's numeric nudges.
+    jumpTo(pose) {
+        this.controls.jumpTo(pose);
+        this.setFov(pose.fov ?? null, { animate: false });
+        this.app.renderNextFrame = true;
+    }
+
+    // Re-aim Reset view at a newly authored `start` without moving the visitor.
+    setHome(start) {
+        this.controls.setHome(start);
+    }
+
+    // The current framing as a paste-ready { position, target, fov }.
+    getPose() {
+        return this.controls.getPose(this.camera.camera.fov);
+    }
+
+    // The studio's own fov — what the view falls back to with no hero override.
+    get studioFov() {
+        return this._studio?.fov ?? 90;
+    }
+
+    get fov() {
+        return this._fov ?? this.studioFov;
+    }
+
+    // The studio's own `fov`, edited live. The pose bench writes through to the
+    // scan record it is authoring, so the Copy block and the view agree.
+    setStudioFov(deg) {
+        if (this._studio) this._studio.fov = deg;
+        this._fov = null;
+        this._fovTween = null;
+        this._fit();
+    }
+
+    // deg = null restores the studio's fov. The phone's full-screen view keeps its
+    // own tall vertical fov (`mobileFov`): a framing authored in the window's
+    // "wider side" convention does not translate to it, exactly as `fov` itself
+    // has never applied there.
+    setFov(deg, { animate = false } = {}) {
+        const to = deg ?? null;
+        if (!animate) {
+            this._fovTween = null;
+            this._fov = to;
+            this._fit();
+            this.app.renderNextFrame = true;
+            return;
+        }
+        const from = this.fov;
+        const target = to ?? this.studioFov;
+        this._fov = to;
+        this._fovTween = Math.abs(target - from) < 0.01
+            ? null
+            : { from, to: target, t: 0, seconds: FLY_SECONDS, live: from };
+        if (!this._fovTween) this._fit();
     }
 
     load(studio, onProgress) {
@@ -157,6 +246,8 @@ export class Viewer {
         this.asset = asset;
 
         this._studio = studio;
+        this._fov = null;
+        this._fovTween = null;
         this._fit();
         this.controls.setPose(studio.start, studio.bounds ?? null, studio.walk ?? null);
 
@@ -247,7 +338,7 @@ export class Viewer {
             cam.fov = vfov;
         } else {
             // SuperSplat's convention: fov spans the wider side of the window
-            const fov = this._studio?.fov ?? 90;
+            const fov = this._fovTween ? this._fovTween.live : this.fov;
             cam.horizontalFov = w >= h;
             cam.fov = fov;
             vfov = w >= h ? 2 * Math.atan(Math.tan((fov * DEG) / 2) * (h / w)) / DEG : fov;

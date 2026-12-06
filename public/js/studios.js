@@ -7,6 +7,12 @@
 //             --filter-harmonics 0); ?lite=1 / ?full=1 force one or the other for testing.
 //   poster    optional still shown in the window before the visitor clicks in.
 //   start     where the visitor stands and what they face, in metres, Y-up.
+//
+//   Author `start` and `heroes` with the pose bench: `npm run dev`, open this page with
+//   ?author, enter the room, fly to a framing and press C (Shift+C for `start`). The panel
+//   lists what you have captured, re-flies to any of it, edits the copy and the fov, and
+//   hands you a block to paste back here. Poses cannot be checked offline — both of Studio
+//   B's shipped breakages came from numbers chosen against a render instead of the viewer.
 //   fov       field of view in degrees across the wider side of the window (SuperSplat's convention).
 //   rotation  optional euler degrees for the splat entity; the default [0, 0, 180] suits scans
 //             exported by SuperSplat / splat-transform.
@@ -20,10 +26,13 @@
 //   bounds    optional box the visitor can't walk out of, for a studio without a walk region:
 //             { min: [x, y, z], max: [x, y, z] }.
 //   heroes    optional authored views, shown as numbered buttons (and keys 1–9) that glide the
-//             camera there: [{ label?, pose: { position, target } }]. Author them with
-//             ?author and __logPose(), like `start`. A hero with a `description` also opens a
-//             card on arrival: `label` is its title, plus optional `caption` (the small line
-//             under it) and `icon` ('speaker').
+//             camera there: [{ label?, pose: { position, target, fov? } }]. A hero with a
+//             `description` also opens a card on arrival: `label` is its title, plus optional
+//             `caption` (the small line under it) and `icon` ('speaker'). A hero's `pose.fov`
+//             overrides the studio's `fov` for that framing and eases in along the fly-in —
+//             a close subject usually wants a tighter one than the room does. It holds until
+//             the next hero or Reset view, and the full-screen phone view keeps its own
+//             `mobileFov` (a "wider side" fov does not translate to it).
 //   rooms     optional, for a studio with more than one scanned space: [{ id, name, src, start,
 //             fov, heroes, ... }]. Each room takes the per-scan fields above; the first is the one
 //             "Click to enter" opens, and buttons in the window move between them (one scan in
@@ -49,8 +58,40 @@ export const STUDIOS = [
         // phones and WebGL2: the same 1.49M with base colour only (adds -H 0), so the
         // view-dependent colour re-bake never runs. 18.4 MB.
         srcMobile: 'splats/studio-b/studio-b-mobile.sog',
-        start: { position: [0.3, 0.5, -0.95], target: [-0.1, 0.1, 0.45] },
-        fov: 90,
+        // Authored in the running viewer with the pose bench (?author), replacing a start
+        // picked from offline splat-transform renders that put the camera a hand's width
+        // behind the back wall — the room was there, the visitor was not in it.
+        start: { position: [-0.55, 0.42, 0.12], target: [0.44, 0.3, 0.05] },
+        fov: 85,
+        heroes: [
+            {
+                label: 'Main Monitoring',
+                caption: 'Soffit mains flanking the centre screen',
+                icon: 'speaker',
+                description: `The front wall carries a matched pair of soffit-mounted main monitors either side of the centre screen, set flush into the acoustic treatment so the baffle and the wall finish as one surface. The console seat sits on the centre line directly in front of them.`,
+                pose: { position: [-0.12, 0.42, 0.1], target: [0.738, 0.383, -0.413], fov: 65 }
+            },
+            {
+                label: 'The Console',
+                caption: 'Mixing desk and outboard',
+                pose: { position: [-0.3, 0.5, -0.05], target: [0.612, 0.095, -0.121], fov: 70 }
+            },
+            {
+                label: 'Into the Live Room',
+                caption: 'The control-room glass',
+                pose: { position: [-0.3, 0.44, 0], target: [0.617, 0.365, 0.393], fov: 72 }
+            },
+            {
+                label: 'Upright Piano',
+                caption: 'Beside the live-room door',
+                pose: { position: [-0.25, 0.4, 0.15], target: [0.311, 0.279, 0.969], fov: 70 }
+            },
+            {
+                label: 'The Lounge',
+                caption: 'Sofa, low table and the back wall',
+                pose: { position: [0.35, 0.45, 0.05], target: [-0.628, 0.329, 0.221], fov: 80 }
+            }
+        ],
         // No walk block on purpose: gauge.txt reports "metric 0", so this scan has no
         // known scale and both eyeHeight and unitsPerMetre would be invented. It gets one
         // when a measured dimension pins the scale.

@@ -38,6 +38,7 @@ const lookHint = panel.querySelector('.look-hint');
 panel.classList.toggle('can-lock', LOCKABLE);
 
 let current = null;
+let bench = null;           // the ?author pose bench, when it is mounted
 let hintTimer = 0;
 let viewer = null;
 let viewerPromise = null;
@@ -50,6 +51,13 @@ function room(studio = current) {
     if (!studio?.rooms) return studio;
     const r = studio.rooms[roomIndex] ?? studio.rooms[0];
     return { ...studio, rooms: undefined, ...r, id: `${studio.id}-${r.id}`, roomName: r.name };
+}
+
+// The record room() reads its per-scan fields OUT of — the studio itself, or the
+// room inside it. room() builds a fresh merged object every call, so anything
+// written back has to land here to survive. Only the pose bench writes.
+function liveRecord(studio = current) {
+    return studio?.rooms ? (studio.rooms[roomIndex] ?? studio.rooms[0]) : studio;
 }
 
 // ---- labels --------------------------------------------------------------------------------
@@ -212,6 +220,7 @@ function switchRoom(i) {
     roomIndex = i;
     renderRooms();
     renderHeroes(room());
+    bench?.onRoom(room());
     history.replaceState(null, '', hashFor(current));
     loadRoom();
 }
@@ -272,6 +281,7 @@ function openStudio(studio, { scroll = false, updateHash = true, roomId = null }
             btn.setAttribute('aria-pressed', String(btn.dataset.id === studio.id));
         }
         showGate(studio);
+        bench?.onRoom(room());
         if (win.hidden) {
             win.hidden = false;
             win.classList.remove('is-open');
@@ -414,3 +424,33 @@ function fromHash() {
 }
 window.addEventListener('hashchange', fromHash);
 fromHash();
+
+// ---- ?author: the pose bench ----------------------------------------------
+/* Build-gated the way a page with no build step can be: the module lives OUTSIDE
+   public/, so `vite build` never copies it into dist/ and the dynamic import
+   below 404s anywhere but `npm run dev` — which is where poses are authored.
+   Without ?author nothing is fetched at all. See authoring/pose-bench.js. */
+if (new URLSearchParams(location.search).has('author')) {
+    import('../authoring/pose-bench.js').then(({ mountPoseBench }) => {
+        bench = mountPoseBench({
+            panel,
+            getViewer: () => viewer,
+            getRoom: () => room(),
+            /* The draft is written onto the LIVE record, so the window's own hero
+               buttons, the 1-9 keys and the hero cards exercise what is being
+               authored rather than what shipped. */
+            applyDraft: (draft) => {
+                const rec = liveRecord();
+                if (!rec) return;
+                rec.start = draft.start;
+                rec.fov = draft.fov;
+                rec.heroes = draft.heroes.filter((h) => h.pose);
+                viewer?.setHome(draft.start);
+                renderHeroes(room());
+                if (panel.dataset.state === 'inside') caption.textContent = hintFor(room());
+            },
+        });
+    }).catch(() => {
+        console.info('Studio viewer: ?author — the pose bench is a dev-only tool and is not part of this build. Run `npm run dev`.');
+    });
+}
