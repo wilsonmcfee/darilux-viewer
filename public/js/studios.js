@@ -65,33 +65,48 @@ export const STUDIOS = [
         // the seating, the console under its monitors, and the upright across from it.
         start: { position: [-0.49, 0.274, 0.948], target: [-0.123, 0.159, 0.025] },
         fov: 82,
-        // Named off the gear as it reads in the scan, not from an equipment list. No hero
-        // carries a `description` yet, so these are pure fly-ins and none opens a card.
+        // Named off the gear as it reads in the scan, not from an equipment list, and the
+        // copy says only what the capture shows — no model numbers, no specifications.
+        // Studio E's card can quote PMC's driver complement because that copy came from
+        // JFTR; inventing the equivalent here would be writing spec sheets for a room we
+        // have only looked at. No `icon` on any of them: the set reads without one.
         heroes: [
             {
                 label: 'Boston Upright',
+                caption: 'An acoustic piano, at the desk',
+                description: `An acoustic piano in the control room, not down the hall in the live space. A part can be found, tried and kept without anyone moving rooms or re-patching — which is usually the difference between an idea that makes the record and one that gets talked about and forgotten.`,
                 pose: { position: [0.19, 0.26, 0.159], target: [0.261, -0.001, 1.122], fov: 89 }
             },
             {
                 label: 'Hazelrigg',
+                caption: 'Hand-built outboard, within reach',
+                description: `A pair of Hazelrigg Industries units racked at arm's length of the chair, not shut away in a machine room. That placement is the point: gear like this earns its keep when someone reaches over and moves a knob while the take is running, and hears what it did.`,
                 pose: { position: [0.42, 0.173, 0.314], target: [1.155, -0.503, 0.254], fov: 89 }
             },
             {
                 label: 'Outboard',
+                caption: 'The rack beside the chair',
+                description: `The rest of the chain, stacked where it can be reached without standing up — dynamics, equalisation and conversion in one rack. Everything here is a decision made on the way in, committed to the take, rather than a plugin reached for a fortnight later.`,
                 pose: { position: [0.37, 0.202, 0.164], target: [1.22, -0.207, -0.17], fov: 82 }
             },
             {
                 // the only one without its own fov: the soffit pair reads right at the
                 // studio's 82, so there is no number here to keep in step with it
                 label: 'PMC monitors',
+                caption: 'Mains flush to the front wall',
+                description: `A pair of PMC mains set into the front wall, the baffle finishing flush with the acoustic treatment so the speaker and the wall read as one surface. The chair sits on the centre line between them — the one position in the room where the stereo image is true, and the position every decision gets made from.`,
                 pose: { position: [0.633, 0.333, 0.005], target: [1.63, 0.4, 0.034] }
             },
             {
                 label: 'Wurli',
+                caption: 'Reeds and pickups, not a sample',
+                description: `A Wurlitzer on its legs against the treatment, pedal down, left out where someone can just sit at it. Struck reeds and a pickup rather than a sample library: it drifts a little against itself and bites when you lean on it, which is the whole reason to keep a real one in the room.`,
                 pose: { position: [-0.298, 0.173, -0.245], target: [-0.341, -0.066, -1.215], fov: 93 }
             },
             {
                 label: 'Lounge',
+                caption: 'Where the room gets listened to',
+                description: `The far end of the room, away from the desk. Sessions run long, and a good number of the decisions that matter get made by someone sitting back here with their hands nowhere near the faders — the distance is where a mix stops being a set of moves and starts being a record.`,
                 pose: { position: [0.092, 0.158, 0.244], target: [-0.883, 0.001, 0.089], fov: 93 }
             }
         ],
