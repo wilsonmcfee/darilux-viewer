@@ -151,7 +151,8 @@ copy overflows still scrolls on its own, because the lock is on the document
 rather than on wheel events.
 
 When the framing is right, run `__logPose()` in the console. It prints a
-ready-to-paste `{ position, target, fov }`. Drop it into `initialPose`.
+ready-to-paste `{ position, target, fov }`. Drop it into `initialPose`. (The
+front page has a panel for this instead — see "The pose bench" below.)
 
 Movement speed is keyed to this pose's framing distance, captured once — so a
 tight opening pose gives slow movement throughout the scene. If the room feels
@@ -167,7 +168,8 @@ first step. Frame it for the shot, not for the constraint.
 
 Fly to each piece, frame it, `__logPose()`, paste into that hero's `pose`. Put
 the array in the order a visitor should tour the room — the card's prev/next
-stepper walks it in order.
+stepper walks it in order. (A front-page studio's heroes are authored in the
+pose bench instead; see below.)
 
 ## 6. Anchor the dots — do not skip this
 
@@ -370,6 +372,67 @@ load callback ran end to end.
 
 ---
 
+---
+
+## The pose bench — authoring the front page's studios
+
+`__logPose()` in a devtools console is the Vite app's authoring loop, and it is
+the whole loop: fly, copy the object, paste it into a config, reload, repeat.
+Nothing you author survives the reload, and nothing shows you the SET of
+framings you have built. The front page (`public/index.html`, whose rooms are
+`public/js/studios.js`) has a panel instead.
+
+```bash
+npm run dev
+# http://localhost:5173/index.html?author#studio-b
+```
+
+Enter the room and the bench is docked on the right:
+
+| Do | How |
+|---|---|
+| capture a hero | fly to it, press **`C`** — works with the mouse still locked |
+| capture `start` | **`Shift`+`C`**, or the panel's **Capture view** |
+| check one | click it in the list, or a dot in the plan view — it flies there |
+| re-capture | the **⟳** on its row; the copy and its fov are kept |
+| reorder / delete | **↑ ↓ ✕** |
+| label, caption, icon, description | **▾** opens the fields inline |
+| field of view | the slider, live — on `start` it is the studio's, on a hero it is that hero's |
+| nudge a number | type into pos / tgt; the view follows the keystroke |
+| hand it back | **Copy studios.js block** → paste over the scan's `start` / `fov` / `heroes` |
+
+`Esc` frees the mouse so you can reach the panel. Everything is a draft in
+`localStorage` until you paste the block, and the draft is written onto the live
+studio record as you work — so the window's own hero buttons, the `1`–`9` keys
+and the hero cards exercise what you are authoring, not what shipped. **Revert**
+throws the draft away and reloads the committed set.
+
+**Per-hero `fov`.** A hero's framing is as much the field of view as the
+position: a close subject wants a tighter one than the room does. `pose.fov`
+carries it, and `viewer.flyTo` eases it along the flight on the same curve and
+duration as the move, so the zoom arrives with the camera rather than after it.
+It holds until the next hero or Reset view. The phone's full-screen view keeps
+its own tall `mobileFov` — a "wider side" fov does not translate to it, exactly
+as the studio-level `fov` has never applied there.
+
+**It is not in the build.** The front page has no build step: everything in
+`public/` is copied into `dist/` as-is, so a tool parked there would be
+published. `authoring/pose-bench.js` lives *outside* `public/`, which means
+Vite's dev server serves it and `vite build` never sees it; the gated dynamic
+import in `public/js/main.js` therefore resolves under `npm run dev` and 404s
+anywhere else, caught, with one console line saying so. Without `?author`
+nothing is fetched at all. Same bargain the Vite app strikes by tree-shaking
+`src/core/authoring.ts`, and the same reason `lab.html` is not a build entry.
+Its styles are injected from the module for the same reason — none of it is in
+`public/css/site.css`.
+
+**The Vite app still uses `__logPose()`** (§4–6 above). Its hero points carry
+anchors, markers and a per-demo reference aspect that the front page has no
+notion of, so the bench does not try to serve both; the pose shape is identical
+(`{ position, target, fov }`), so output pastes into either.
+
+---
+
 ## The knobs, in one place
 
 Per hero, all under `autoOrbit`:
@@ -411,7 +474,7 @@ interesting. Detail in "Performance" below.
 | `?flybake=1` | keep re-baking colour DURING fly-ins (held by default). `__flyBake(1)` |
 | `?ondemand=0` / `=1` | force on-demand rendering off / on. Default: on for touch |
 | `?win=N` | docked page only — the viewer window's aspect ratio. `__win(n)` |
-| `?author` | authoring mode; also forces the full asset and disables walk mode |
+| `?author` | authoring mode; also forces the full asset and disables walk mode. On the front page it opens the pose bench (above) — dev server only |
 | `?sharpen=N` | CAS sharpening A/B. `__sharpen(n)` |
 | `?fov=N` | portrait fov ceiling. `__maxFov(n)` |
 | `?look=N` | look-stick degrees per second. `__lookRate(n)` |

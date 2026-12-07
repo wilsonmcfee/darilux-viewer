@@ -29,7 +29,10 @@ const STICK_SLOP = 1.6;         // a press within this many ring radii grabs the
 const KNOB_TRAVEL = 0.6;        // knob travel as a fraction of the ring radius
 const PITCH_LIMIT = 85;
 
-const FLY_SECONDS = 1.6;        // hero fly-in duration
+// Exported so the viewer's fov tween rides the same timeline as the flight: a
+// hero's framing is position, target AND fov, and two easing curves that drift
+// apart would read as a zoom arriving after the move.
+export const FLY_SECONDS = 1.6;        // hero fly-in duration
 
 // { position, target } -> the position plus the yaw / pitch that faces the target
 function viewOf({ position, target }) {
@@ -42,7 +45,7 @@ function viewOf({ position, target }) {
     };
 }
 
-const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+export const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 const KEYMAP = {
     KeyW: 'forward', ArrowUp: 'forward',
@@ -150,6 +153,26 @@ export class WalkControls {
         } : null;
         this.region = walk?.region ? new WalkRegion(walk.region, this.walk.unitsPerMetre) : null;
         this.reset();
+    }
+
+    // Re-aim "Reset view" (and the walk-mode spawn) at a new start pose WITHOUT
+    // moving the camera. setPose() resets as well, which is right on load and
+    // wrong while a pose is being authored around the visitor.
+    setHome(start) {
+        this._home = viewOf(start);
+    }
+
+    // Put the camera on a pose immediately, no flight. Nudging a number in the
+    // pose bench wants the view to follow the keystroke, not glide after it.
+    jumpTo(pose) {
+        const to = viewOf(pose);
+        this._flight = null;
+        this.position = [...to.position];
+        this.yaw = to.yaw;
+        this.pitch = to.pitch;
+        this._velocity = [0, 0, 0];
+        this._wheel = 0;
+        this._turn = [0, 0];
     }
 
     // true while the eye is height-locked and region-bound
