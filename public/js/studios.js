@@ -60,36 +60,39 @@ export const STUDIOS = [
         srcMobile: 'splats/studio-b/studio-b-mobile.sog',
         // Authored in the running viewer with the pose bench (?author), replacing a start
         // picked from offline splat-transform renders that put the camera a hand's width
-        // behind the back wall — the room was there, the visitor was not in it.
-        start: { position: [-0.55, 0.42, 0.12], target: [0.44, 0.3, 0.05] },
-        fov: 85,
+        // behind the back wall — the room was there, the visitor was not in it. The opening
+        // shot now stands in the lounge corner, so the whole room reads at once: the Wurli,
+        // the seating, the console under its monitors, and the upright across from it.
+        start: { position: [-0.49, 0.274, 0.948], target: [-0.123, 0.159, 0.025] },
+        fov: 82,
+        // Named off the gear as it reads in the scan, not from an equipment list. No hero
+        // carries a `description` yet, so these are pure fly-ins and none opens a card.
         heroes: [
             {
-                label: 'Main Monitoring',
-                caption: 'Soffit mains flanking the centre screen',
-                icon: 'speaker',
-                description: `The front wall carries a matched pair of soffit-mounted main monitors either side of the centre screen, set flush into the acoustic treatment so the baffle and the wall finish as one surface. The console seat sits on the centre line directly in front of them.`,
-                pose: { position: [-0.12, 0.42, 0.1], target: [0.738, 0.383, -0.413], fov: 65 }
+                label: 'Boston Upright',
+                pose: { position: [0.19, 0.26, 0.159], target: [0.261, -0.001, 1.122], fov: 89 }
             },
             {
-                label: 'The Console',
-                caption: 'Mixing desk and outboard',
-                pose: { position: [-0.3, 0.5, -0.05], target: [0.612, 0.095, -0.121], fov: 70 }
+                label: 'Hazelrigg',
+                pose: { position: [0.42, 0.173, 0.314], target: [1.155, -0.503, 0.254], fov: 89 }
             },
             {
-                label: 'Into the Live Room',
-                caption: 'The control-room glass',
-                pose: { position: [-0.3, 0.44, 0], target: [0.617, 0.365, 0.393], fov: 72 }
+                label: 'Outboard',
+                pose: { position: [0.37, 0.202, 0.164], target: [1.22, -0.207, -0.17], fov: 82 }
             },
             {
-                label: 'Upright Piano',
-                caption: 'Beside the live-room door',
-                pose: { position: [-0.25, 0.4, 0.15], target: [0.311, 0.279, 0.969], fov: 70 }
+                // the only one without its own fov: the soffit pair reads right at the
+                // studio's 82, so there is no number here to keep in step with it
+                label: 'PMC monitors',
+                pose: { position: [0.633, 0.333, 0.005], target: [1.63, 0.4, 0.034] }
             },
             {
-                label: 'The Lounge',
-                caption: 'Sofa, low table and the back wall',
-                pose: { position: [0.35, 0.45, 0.05], target: [-0.628, 0.329, 0.221], fov: 80 }
+                label: 'Wurli',
+                pose: { position: [-0.298, 0.173, -0.245], target: [-0.341, -0.066, -1.215], fov: 93 }
+            },
+            {
+                label: 'Lounge',
+                pose: { position: [0.092, 0.158, 0.244], target: [-0.883, 0.001, 0.089], fov: 93 }
             }
         ],
         // No walk block on purpose: gauge.txt reports "metric 0", so this scan has no
