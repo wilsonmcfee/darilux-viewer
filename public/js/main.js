@@ -237,7 +237,9 @@ function showGate(studio) {
     gateKicker.textContent = here.roomName && roomIndex > 0 ? `${studio.name} · ${here.roomName}` : studio.name;
     gateLetter.textContent = studio.letter;
     gateArt.classList.toggle('has-poster', !!studio.poster);
-    gateArt.style.setProperty('--poster', studio.poster ? `url("${studio.poster}")` : 'none');
+    // Resolve against the page, not the stylesheet: a url() inside a custom property resolves
+    // where var() is used (css/site.css), so a relative `splats/…` poster would 404 at css/splats/….
+    gateArt.style.setProperty('--poster', studio.poster ? `url("${new URL(studio.poster, document.baseURI).href}")` : 'none');
     gateTitle.textContent = 'Click to enter';
     gateNote.textContent = studio.placeholder ? 'Placeholder room until the scan is delivered' : '';
     gate.disabled = false;
