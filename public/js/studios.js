@@ -153,11 +153,25 @@ export const STUDIOS = [
         letter: 'E',
         name: 'Studio E',
         status: 'Live scan',
-        // streamed from the SuperSplat publish (superspl.at/s?id=2e3188e6) until the files are self-hosted
-        src: 'https://d28zzqy0iyovbz.cloudfront.net/2e3188e6/v1/lod-meta.json',
-        poster: 'https://s3-eu-west-1.amazonaws.com/images.playcanvas.com/splat/2e3188e6/v1/xl.webp',
-        start: { position: [0, 2, 0], target: [2, 2, 0] },
+        // Gen1_MaskTest: Spirula, 3M gaussians / 40k steps, trained with extra SAM 2.1 shadow,
+        // flare and camera-body masks; cleaned in SuperSplat. Built with splat-transform 3.10.2,
+        // the pipeline's pinned converter (SOG v2 chunks): decimated to 50 / 25 / 10 %, then
+        //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
+        // 2.97M gaussians at LOD 0, 95.7 MB in 97 files. At the engine's default LOD distances
+        // the whole room is inside LOD 0, so entering fetches ~46 MB (the six LOD 0 chunks).
+        // Full record: the pipeline's scenes/jftr/studio-e/scene.json.
+        src: 'splats/studio-e/lod-meta.json',
+        // phones and WebGL2: the separately trained 1M run (Gen1_mobileSet), cleaned and turned
+        // into the desktop build's frame, as one bundled SOG v2. 15.4 MB, SH3.
+        srcMobile: 'splats/studio-e/studio-e-mobile.sog',
+        // rendered from `start` in the 4:3 window at fov 103
+        poster: 'splats/studio-e/poster.webp',
+        // Metric, floor at y = 0, default rotation. The scale was set by hand in SuperSplat and
+        // sits within ~5% of the layout drawing, not yet confirmed, so no walk block yet.
+        start: { position: [-2.3, 1.55, 0.04], target: [1.5, 1.4, 0.04] },
         fov: 103,
+        // The hero poses are the tour's points (below) after Room, as in Studio B. Each leaves
+        // the right third of the 4:3 window clear for the tour's rail.
         heroes: [
             {
                 // card copy carried over word for word from the original JFTR reel (src/demos.ts)
@@ -165,8 +179,53 @@ export const STUDIOS = [
                 caption: 'PMC 6-2 · Immersive monitoring',
                 icon: 'speaker',
                 description: `Studio E's Atmos bed runs on PMC 6-2 monitors — a three-way active design PMC released in 2021, purpose-built for rooms where immersive mixes have to translate exactly. Twin 6" woofers, a 2" midrange, and a 1" tweeter are each driven by their own 400W Class-D amplifier, with PMC's ATL bass-loading holding tonal balance steady from quiet reference levels up to 109dB. The result: what you hear at the desk is what ships.`,
-                pose: { position: [-0.481, 2, 0.017], target: [-1.471, 1.859, 0.021] }
-            }
-        ]
+                pose: { position: [-0.6, 1.35, 0.8], target: [1.45, 1.2, 0.8] }
+            },
+            { pose: { position: [-1.1, 1.95, 0.0], target: [0.053, 0.75, 0.483] } },
+            { pose: { position: [0.6, 2.0, 0.0], target: [-2.536, 1.1, -1.314] } },
+            { pose: { position: [-0.6, 1.5, 0.3], target: [-1.18, 1.3, 1.683] } }
+        ],
+        // Elegance tour (tour.html) data, ready for when the tour lands. Orbit radii were
+        // measured off the splat with the tour's own __tourRadii method (run offline against the
+        // source PLY, as a streamed build may keep no centre buffer).
+        // THE COPY IS PLACEHOLDER: fill `blurb` and `specs` from the studio's own words.
+        tour: {
+            title: 'Studio E · Tour',
+            points: [
+                {
+                    label: 'Room',
+                    pose: { position: [-2.3, 1.55, 0.04], target: [1.205, 1.4, 1.509] },
+                    blurb: 'Placeholder copy — replace with the studio’s own words for this point.',
+                    orbit: { arc: [-18, 18], speed: 2.6, radius: 3.421 }
+                },
+                {
+                    label: 'Monitors',
+                    pose: { position: [-0.6, 1.35, 0.8], target: [1.45, 1.2, 0.8] },
+                    blurb: 'Placeholder copy — replace with the studio’s own words for this point.',
+                    // the badge on all three reads PMC
+                    specs: [{ label: 'Make', value: 'PMC' }],
+                    orbit: { radius: 1.873 }
+                },
+                {
+                    label: 'Desk',
+                    pose: { position: [-1.1, 1.95, 0.0], target: [0.053, 0.75, 0.483] },
+                    blurb: 'Placeholder copy — replace with the studio’s own words for this point.',
+                    orbit: { radius: 1.907 }
+                },
+                {
+                    label: 'Lounge',
+                    pose: { position: [0.6, 2.0, 0.0], target: [-2.536, 1.1, -1.314] },
+                    blurb: 'Placeholder copy — replace with the studio’s own words for this point.',
+                    // measured off only 46 centres: the ray lands on the dark door at the back wall
+                    orbit: { arc: [-16, 16], speed: 2.8, radius: 3.595 }
+                },
+                {
+                    label: 'Headphones',
+                    pose: { position: [-0.6, 1.5, 0.3], target: [-1.18, 1.3, 1.683] },
+                    blurb: 'Placeholder copy — replace with the studio’s own words for this point.',
+                    orbit: { radius: 1.384 }
+                }
+            ]
+        }
     }
 ];
