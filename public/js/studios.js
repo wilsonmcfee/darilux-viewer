@@ -123,19 +123,25 @@ export const STUDIOS = [
             {
                 id: 'control',
                 name: 'Control room',
-                // STUDIO_C_DETAIL_v1.ply (1.5M gaussians, SH3) encoded with splat-transform 3.3.0:
-                //   --filter-nan -m -i 3 --max-workers 8 studio-c.sog
-                src: 'splats/studio-c/studio-c.sog',
-                // phones and WebGL2: the same 1.5M with base colour only (adds --filter-harmonics 0),
-                // so the view-dependent colour re-bake never runs. 17.5 MB.
-                srcMobile: 'splats/studio-c/studio-c-mobile.sog',
-                start: { position: [0.262, 0.096, -0.392], target: [0.25, 0.122, 0.608] },
-                fov: 90,
-                heroes: [
-                    { pose: { position: [-1.359, -0.342, 3.771], target: [-1.596, -0.816, 4.619] } },
-                    { pose: { position: [0.239, 1.35, 3.16], target: [0.259, 1.041, 4.111] } },
-                    { pose: { position: [2.006, -0.502, 2.095], target: [1.363, -0.651, 1.345] } }
-                ]
+                // StudioC_SHARP_master: Spirula, 3M gaussians / 40k steps on the Gen1 dataset
+                // (clip _030) with SAM 2.1 shadow/flare/camera-body masks and an unsharp-masked copy
+                // of the images; cleaned in SuperSplat. Built with splat-transform 3.10.2, the
+                // pipeline's pinned converter (SOG v2 chunks): decimated to 50 / 25 / 10 %, then
+                //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
+                // 2.96M gaussians at LOD 0, 108 MB in 97 files. Full record: the pipeline's
+                // scenes/jftr/studio-c/scene.json.
+                src: 'splats/studio-c/control/lod-meta.json',
+                // phones and WebGL2: the separately trained 1M run (StudioC_Mobile_Sharp), cleaned and
+                // moved into the desktop build's frame, as one bundled SOG v2. 16.8 MB, SH3.
+                srcMobile: 'splats/studio-c/control/studio-c-mobile.sog',
+                // rendered from `start` in the 4:3 window at fov 103
+                poster: 'splats/studio-c/control/poster.webp',
+                // Metric, floor at y = 0, default rotation. Scale set by hand in SuperSplat, not yet
+                // checked against the layout drawing, so no walk block yet. DRAFT start (back of the
+                // room facing the desk); no heroes until they are picked for this scan (the previous
+                // scan's hero poses were in its own frame and no longer apply).
+                start: { position: [-1.9, 1.55, 0], target: [2.2, 1.2, 0] },
+                fov: 103
             },
             {
                 id: 'booth',
