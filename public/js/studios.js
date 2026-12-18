@@ -44,24 +44,21 @@ export const STUDIOS = [
         letter: 'B',
         name: 'Studio B',
         status: 'Live scan',
-        // "Horiz Console and Room", run 20261118-183213 (1.49M gaussians, SH3), encoded
-        // with splat-transform 3.11.2:
-        //   -N -r 90,0,0 -r 0,0,180 -m --sog-version 2 studio-b.sog
-        // Two rotations, because the capture arrives Z-up: spirula sfm uprighted it
-        // (sparse/0/gauge.txt: "oriented 1 / up ground"), and the 1828 capture centres
-        // agree — the operator's spread is 1.68 x 1.68 across two axes and only 0.55
-        // across the third. The 90 lays that Z-up frame down; the 180 is the roll the
-        // engine's default rotation would otherwise leave inverted. Check an encode by
-        // rendering the .sog with no rotation at all (splat-transform --camera-pos):
-        // upright there means upright in the viewer. See TEMPLATE.md gotcha 19.
-        src: 'splats/studio-b/studio-b.sog',
-        // phones and WebGL2: Will's lite master (StudioBMobile_lite.ply, 588,467 splats, SH3),
-        // a different capture from `src`, so it was registered onto the desktop scan's frame
-        // (similarity fit on splat centres: scale 0.343, yaw 21°) to keep `start` and `heroes`
-        // valid for both, then built with splat-transform 3.10.2. 10.6 MB. Its colour is
-        // brighter and warmer than the desktop scan's. Record: pipeline
-        // scripts/commands-studio-b.md, 2026-12-18.
+        // Will's SuperSplat master ("Studio B Master.ply", 2.92M gaussians, SH3) as a
+        // streamed LOD tree (LOD 0-3, 97 files, SOG v2), built with the pipeline's pinned
+        // splat-transform 3.10.2. It replaces the first scan (run 20261118-183213, 1.49M),
+        // but keeps that scan's frame so `start` and `heroes` still hold: the master is
+        // metric, and was moved onto the old frame by a similarity fit on splat centres
+        // (scale 0.343, yaw 67°; agrees with a direct fit to the old scan within 0.04°).
+        // So this frame is NOT metric (about 1 unit = 2.92 m) and its floor is not at
+        // y = 0, which is why there is still no walk block.
+        src: 'splats/studio-b/lod-meta.json',
+        // phones and WebGL2: Will's lite master (StudioBMobile_lite.ply, 588,467 splats,
+        // SH3), the same reconstruction as `src` (fits it to below its own point spacing),
+        // moved into the same frame. 10.6 MB.
         srcMobile: 'splats/studio-b/studio-b-mobile.sog',
+        poster: 'splats/studio-b/poster.webp',
+        // Record for both: pipeline scripts/commands-studio-b.md, 2026-12-18.
         // Authored in the running viewer with the pose bench (?author), replacing a start
         // picked from offline splat-transform renders that put the camera a hand's width
         // behind the back wall — the room was there, the visitor was not in it. The opening
