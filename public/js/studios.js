@@ -55,8 +55,12 @@ export const STUDIOS = [
         // rendering the .sog with no rotation at all (splat-transform --camera-pos):
         // upright there means upright in the viewer. See TEMPLATE.md gotcha 19.
         src: 'splats/studio-b/studio-b.sog',
-        // phones and WebGL2: the same 1.49M with base colour only (adds -H 0), so the
-        // view-dependent colour re-bake never runs. 18.4 MB.
+        // phones and WebGL2: Will's lite master (StudioBMobile_lite.ply, 588,467 splats, SH3),
+        // a different capture from `src`, so it was registered onto the desktop scan's frame
+        // (similarity fit on splat centres: scale 0.343, yaw 21°) to keep `start` and `heroes`
+        // valid for both, then built with splat-transform 3.10.2. 10.6 MB. Its colour is
+        // brighter and warmer than the desktop scan's. Record: pipeline
+        // scripts/commands-studio-b.md, 2026-12-18.
         srcMobile: 'splats/studio-b/studio-b-mobile.sog',
         // Authored in the running viewer with the pose bench (?author), replacing a start
         // picked from offline splat-transform renders that put the camera a hand's width
