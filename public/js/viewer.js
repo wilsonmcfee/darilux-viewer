@@ -4,6 +4,8 @@
 
 import * as pc from 'playcanvas';
 import { WalkControls, FLY_SECONDS, easeInOutCubic } from './walk-controls.js';
+import { TourControls } from './tour-controls.js';
+import { DepthOfField } from './dof.js';
 
 const SHELL = new pc.Color(0x14 / 255, 0x10 / 255, 0x0c / 255);
 const DEG = Math.PI / 180;
@@ -30,7 +32,8 @@ const AUTHOR = params.has('author');
 export class Viewer {
     static async create(canvas, surface, options) {
         const device = await pc.createGraphicsDevice(canvas, {
-            deviceTypes: [pc.DEVICETYPE_WEBGPU, pc.DEVICETYPE_WEBGL2],
+            // ?gl forces WebGL2 on a WebGPU machine, to check the CPU-sort path (and its lens) on desktop
+            deviceTypes: params.has('gl') ? [pc.DEVICETYPE_WEBGL2] : [pc.DEVICETYPE_WEBGPU, pc.DEVICETYPE_WEBGL2],
             antialias: false,
             depth: true,
             stencil: false,
@@ -89,8 +92,18 @@ export class Viewer {
         app.root.addChild(camera);
         this.camera = camera;
 
-        this.controls = new WalkControls(surface, { stick });
-        this.controls.free = AUTHOR;
+        // Two camera rigs, one live at a time. 'tour' is the Elegance tour's orbit camera, locked
+        // onto a point and arcing round it; 'walk' is the first-person free roam. Both speak the
+        // small vocabulary the update below reads -- position / yaw / pitch, update(dt), setPose /
+        // flyTo / jumpTo / reset -- so nothing here branches on which is live. Both stay attached
+        // to the surface; the one that is not live is disabled, and ignores input.
+        this.rigs = {
+            walk: new WalkControls(surface, { stick }),
+            tour: new TourControls(surface)
+        };
+        for (const rig of Object.values(this.rigs)) rig.free = AUTHOR;
+        this.rig = 'walk';
+        this.controls = this.rigs.walk;
         this._exposeHelpers();
         app.on('update', (dt) => {
             const c = this.controls;
@@ -98,7 +111,11 @@ export class Viewer {
             if (this._fovTween) this._advanceFov(dt);
             camera.setPosition(c.position[0], c.position[1], c.position[2]);
             camera.setEulerAngles(c.pitch, c.yaw, 0);
+            // after the camera has moved, so the lens measures depth from where the frame is drawn
+            this.dof.update(dt);
         });
+        // the tour's virtual lens (synthetic recapture); closed, and free, until a point opens it
+        this.dof = new DepthOfField(app, camera);
 
         this._resize = new ResizeObserver(() => this._fit());
         this._resize.observe(surface);
@@ -124,11 +141,37 @@ export class Viewer {
         this.controls.setEnabled(on);
     }
 
+    // Hand the camera to the other rig, from exactly where it stands: the visitor sees no cut,
+    // only the controls change. The page moves it on from there (the tour flies to a point;
+    // free roam stays put). Returns false if that rig is already live.
+    setRig(name) {
+        const next = this.rigs[name];
+        const prev = this.controls;
+        if (!next || next === prev) return false;
+        const pose = prev.getPose(this.camera.camera.fov);
+        const enabled = prev.enabled;
+        prev.setEnabled(false);
+        prev.releaseLock();
+        this.controls = next;
+        this.rig = name;
+        next.jumpTo(pose);
+        next.setEnabled(!!enabled);
+        this._fit();
+        return true;
+    }
+
+    // Open the virtual lens onto a subject, or close it to all-sharp (null). `lens` is a filled-in
+    // block: { fNumber, isolation, band, focus (scene units), unitsPerMetre }. It eases there.
+    setLens(lens, { snap = false } = {}) {
+        this.dof.set(lens, { snap });
+        this.app.renderNextFrame = true;
+    }
+
     // full-screen phone mode: switches the camera to the tall vertical field of view
     setImmersive(on) {
         this._immersive = on;
-        this.controls.setLockable(!on);
-        this.controls.speedScale = on ? MOBILE_SPEED_SCALE : 1;
+        this.rigs.walk.setLockable(!on);
+        this.rigs.walk.speedScale = on ? MOBILE_SPEED_SCALE : 1;
         this.app.scene.gsplat.colorUpdateAngle = on ? COLOR_UPDATE_PHONE : COLOR_UPDATE_DESKTOP;
         this._fit();
     }
@@ -149,7 +192,7 @@ export class Viewer {
         if (!this._immersive) {
             const cam = this.camera.camera;
             cam.fov = f.live;
-            this.controls.mouseDegPerPx = 0.15 * cam.fov / 120;
+            for (const rig of Object.values(this.rigs)) rig.mouseDegPerPx = 0.15 * cam.fov / 120;
         }
         if (f.t >= 1) {
             this._fovTween = null;
@@ -160,7 +203,7 @@ export class Viewer {
 
     // called each frame the visitor walks, so the page can put away a hero card they've left
     set onUserMove(fn) {
-        this.controls.onUserMove = fn;
+        this.rigs.walk.onUserMove = fn;
     }
 
     // phones (the full-screen touch layout) and WebGL2, whose sort runs on the CPU, get a studio's
@@ -174,9 +217,9 @@ export class Viewer {
     // hero without one eases back to the studio's. Runs to completion even if the
     // visitor steers away mid-flight: a fov abandoned halfway is a framing nobody
     // authored, where the destination's at least is.
-    flyTo(pose) {
-        this.controls.flyTo(pose);
-        this.setFov(pose.fov ?? null, { animate: true });
+    flyTo(pose, seconds) {
+        this.controls.flyTo(pose, seconds);
+        this.setFov(pose.fov ?? null, { animate: true, seconds });
         this.app.renderNextFrame = true;
     }
 
@@ -189,7 +232,7 @@ export class Viewer {
 
     // Re-aim Reset view at a newly authored `start` without moving the visitor.
     setHome(start) {
-        this.controls.setHome(start);
+        for (const rig of Object.values(this.rigs)) rig.setHome(start);
     }
 
     // The current framing as a paste-ready { position, target, fov }.
@@ -219,7 +262,7 @@ export class Viewer {
     // own tall vertical fov (`mobileFov`): a framing authored in the window's
     // "wider side" convention does not translate to it, exactly as `fov` itself
     // has never applied there.
-    setFov(deg, { animate = false } = {}) {
+    setFov(deg, { animate = false, seconds = FLY_SECONDS } = {}) {
         const to = deg ?? null;
         if (!animate) {
             this._fovTween = null;
@@ -233,7 +276,7 @@ export class Viewer {
         this._fov = to;
         this._fovTween = Math.abs(target - from) < 0.01
             ? null
-            : { from, to: target, t: 0, seconds: FLY_SECONDS, live: from };
+            : { from, to: target, t: 0, seconds, live: from };
         if (!this._fovTween) this._fit();
     }
 
@@ -249,7 +292,8 @@ export class Viewer {
         this._fov = null;
         this._fovTween = null;
         this._fit();
-        this.controls.setPose(studio.start, studio.bounds ?? null, studio.walk ?? null);
+        // both rigs learn the room, so either can take over mid-visit
+        for (const rig of Object.values(this.rigs)) rig.setPose(studio.start, studio.bounds ?? null, studio.walk ?? null);
 
         const cancelled = () => this.asset !== asset;
 
@@ -300,8 +344,11 @@ export class Viewer {
 
     unload() {
         this._cancelReady?.();
-        this.controls.setEnabled(false);
-        this.controls.releaseLock();
+        this.dof.set(null, { snap: true });
+        for (const rig of Object.values(this.rigs)) {
+            rig.setEnabled(false);
+            rig.releaseLock();
+        }
         if (this.entity) {
             this.entity.destroy();
             this.entity = null;
@@ -318,7 +365,7 @@ export class Viewer {
         this.unload();
         this._resize.disconnect();
         this._intersect.disconnect();
-        this.controls.destroy();
+        for (const rig of Object.values(this.rigs)) rig.destroy();
         this.app.destroy();
     }
 
@@ -344,9 +391,11 @@ export class Viewer {
             vfov = w >= h ? 2 * Math.atan(Math.tan((fov * DEG) / 2) * (h / w)) / DEG : fov;
         }
         // a touch drag moves the scene with the finger: the window height spans the vertical fov
-        this.controls.touchDegPerPx = vfov / h;
         // locked mouse look at SuperSplat's rate: orbitSpeed 18 x 0.5 sensitivity / 60, scaled by fov / 120
-        this.controls.mouseDegPerPx = 0.15 * cam.fov / 120;
+        for (const rig of Object.values(this.rigs)) {
+            rig.touchDegPerPx = vfov / h;
+            rig.mouseDegPerPx = 0.15 * cam.fov / 120;
+        }
         this.app.renderNextFrame = true;
     }
 
@@ -355,10 +404,10 @@ export class Viewer {
     //   __walk(0|1)   drop / restore the eye-height lock and region (?author starts with it off)
     //   __walkDebug() distance to the region edge in metres, and the backstop count
     _exposeHelpers() {
-        const c = this.controls;
+        const c = this.rigs.walk;
         const fmt = (v) => `[${v.join(', ')}]`;
         window.__logPose = () => {
-            const p = c.getPose(this.camera.camera.fov);
+            const p = this.controls.getPose(this.camera.camera.fov);
             console.log(`{ position: ${fmt(p.position)}, target: ${fmt(p.target)}, fov: ${p.fov} }`);
             return p;
         };
