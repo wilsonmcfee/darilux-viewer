@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
 <link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="css/tour.css">
 <script type="importmap">
 { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.22.3/build/playcanvas.min.mjs" } }
 </script>
@@ -34,7 +35,7 @@
   <section class="intro">
     <p class="eyebrow">Just For The Record · Interactive 3D Capture</p>
     <h1>The Studios</h1>
-    <p class="lead">Choose a room, then click into the window to step inside and walk around.</p>
+    <p class="lead">Choose a room, then click into the window for a guided tour — or switch to free roam and walk it yourself.</p>
   </section>
 
   <nav class="studios" id="studio-labels" aria-label="Studios"></nav>
@@ -56,6 +57,24 @@
           <span class="gate-note"></span>
         </span>
       </button>
+
+      <!-- the tour layer (data-mode="tour"): the right third of the scene, out of focus and sunk
+           to the shell colour, with the rail of points lying on it -->
+      <div class="tour-veil" aria-hidden="true"></div>
+      <aside class="tour-rail" aria-label="Tour points">
+        <div class="tour-head">
+          <button class="tour-play" type="button" aria-label="Play the tour">
+            <svg viewBox="0 0 36 36" aria-hidden="true">
+              <circle class="tour-play-arc" cx="18" cy="18" r="16.5"/>
+            </svg>
+            <span class="tour-play-glyph" aria-hidden="true"></span>
+          </button>
+          <h2 class="tour-title"></h2>
+        </div>
+        <div class="tour-points-wrap">
+          <ol class="tour-points"></ol>
+        </div>
+      </aside>
 
       <div class="loader" role="status" aria-live="polite">
         <span class="loader-label">Loading</span>
@@ -87,6 +106,11 @@
       <div class="stick" aria-hidden="true"><span class="stick-knob"></span></div>
       <button class="exit" type="button" data-action="leave" aria-label="Leave room">
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
+      </button>
+      <!-- tour <-> walking layout; shown only for a room with a tour, on a desktop-sized window -->
+      <button class="mode-switch" type="button" role="switch" aria-checked="false" data-action="mode" hidden>
+        <span class="mode-switch-label">Free roam</span>
+        <span class="mode-switch-track" aria-hidden="true"></span>
       </button>
     </div>
     <figcaption>

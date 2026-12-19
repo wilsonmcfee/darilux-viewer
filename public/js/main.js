@@ -1,7 +1,16 @@
 // Landing page: studio labels -> viewer window -> click to enter the room.
 // Nothing graphics-related starts until the visitor clicks into the window.
+//
+// The window has two layouts, on the panel as data-mode:
+//   tour  the Elegance tour (tour-mode.js): the room's authored points down a rail on the right,
+//         the camera locked onto each in turn. The default for a room with a `tour` block, on a
+//         desktop-sized window.
+//   roam  the walking layout: free first-person look and walk, hero buttons, Reset view.
+// The Free roam switch in the bottom-right corner moves between them mid-visit without reloading
+// the scan: the viewer hands the camera from one rig to the other where it stands.
 
 import { STUDIOS } from './studios.js';
+import { TourLayer } from './tour-mode.js';
 
 const coarse = matchMedia('(pointer: coarse)').matches;
 // Phones enter rooms full screen: canvas, walk stick and an exit, nothing else.
@@ -35,7 +44,12 @@ const stateText = document.getElementById('viewer-state');
 const fullscreenBtn = panel.querySelector('[data-action="fullscreen"]');
 const lookHint = panel.querySelector('.look-hint');
 
-panel.classList.toggle('can-lock', LOCKABLE);
+const modeSwitch = panel.querySelector('.mode-switch');
+const tour = new TourLayer(panel);
+// The tour is composed for the 4:3 desktop window (the poses leave its right third to the rail),
+// so a phone, or a window narrow enough to turn the panel 4:5, walks instead.
+const wideEnough = matchMedia('(min-width: 721px)');
+let mode = 'roam';
 
 let current = null;
 let bench = null;           // the ?author pose bench, when it is mounted
@@ -82,7 +96,10 @@ for (const studio of STUDIOS) {
 
 function setState(state) {
     panel.dataset.state = state;
-    if (state !== 'inside') hideCard();
+    if (state !== 'inside') {
+        hideCard();
+        tour.stop();
+    }
     viewer?.setActive(state === 'loading' || state === 'inside');
     viewer?.enableControls(state === 'inside');
 
@@ -91,7 +108,7 @@ function setState(state) {
     const captions = {
         gate: [`${name} · ${current?.status ?? ''}`, 'Click the window to enter'],
         loading: [`${name} · ${current?.status ?? ''}`, 'Loading'],
-        inside: [hintFor(here), `In ${name}`],
+        inside: [mode === 'tour' ? tour.hint : hintFor(here), mode === 'tour' ? `Touring ${name}` : `In ${name}`],
         error: [`${name} · ${current?.status ?? ''}`, 'Could not load'],
         unsupported: [`${name} · ${current?.status ?? ''}`, '3D unavailable']
     };
@@ -100,6 +117,57 @@ function setState(state) {
     stateText.textContent = right;
     updateLookHint();
 }
+
+// ---- tour or free roam ---------------------------------------------------------------------
+
+function tourAvailable() {
+    return !IMMERSIVE && wideEnough.matches && tour.available;
+}
+
+// paints the current mode onto the panel; the CSS does the rest (see css/tour.css)
+function applyMode() {
+    if (mode === 'tour' && !tourAvailable()) mode = 'roam';
+    panel.dataset.mode = mode;
+    panel.dataset.tour = tourAvailable() ? 'yes' : 'no';
+    // pointer lock, and the iris and "Click to look around" that come with it, are free roam's:
+    // the tour keeps the cursor, because the rail beside the view is half the interface
+    panel.classList.toggle('can-lock', LOCKABLE && mode === 'roam');
+    modeSwitch.hidden = !tourAvailable();
+    modeSwitch.setAttribute('aria-checked', String(mode === 'roam'));
+    modeSwitch.title = mode === 'roam' ? 'Back to the guided tour' : 'Walk the room yourself';
+    if (panel.dataset.state === 'gate' && !gate.disabled) {
+        gateTitle.textContent = mode === 'tour' ? 'Begin the tour' : 'Click to enter';
+    }
+}
+
+function setMode(next) {
+    if (next === mode || (next === 'tour' && !tourAvailable())) return;
+    const inside = panel.dataset.state === 'inside' && viewer;
+    if (inside && next === 'roam') {
+        // the camera stays exactly where the tour left it; only the controls change
+        tour.stop();
+        viewer.setRig('walk');
+    }
+    if (inside && next === 'tour') {
+        unlockPointer();
+        hideCard();
+        tour.attach(viewer);
+        tour.start({ fly: true });
+    }
+    mode = next;
+    applyMode();
+    setState(panel.dataset.state);
+    if (inside) panel.focus({ preventScroll: true });
+}
+
+wideEnough.addEventListener('change', () => {
+    applyMode();
+    if (panel.dataset.state === 'inside' && mode === 'roam' && viewer?.rig === 'tour') {
+        tour.stop();
+        viewer.setRig('walk');
+        setState('inside');
+    }
+});
 
 // ---- pointer lock: the in-room hint follows it ----------------------------------------------
 
@@ -220,6 +288,8 @@ function switchRoom(i) {
     roomIndex = i;
     renderRooms();
     renderHeroes(room());
+    tour.setScan(room());
+    applyMode();
     bench?.onRoom(room());
     history.replaceState(null, '', hashFor(current));
     loadRoom();
@@ -241,11 +311,14 @@ function showGate(studio) {
     // Resolve against the page, not the stylesheet: a url() inside a custom property resolves
     // where var() is used (css/site.css), so a relative `splats/…` poster would 404 at css/splats/….
     gateArt.style.setProperty('--poster', poster ? `url("${new URL(poster, document.baseURI).href}")` : 'none');
-    gateTitle.textContent = 'Click to enter';
     gateNote.textContent = studio.placeholder ? 'Placeholder room until the scan is delivered' : '';
     gate.disabled = false;
     gate.setAttribute('aria-label', `Enter ${studio.name}`);
+    // every visit to a room starts on its tour, where it has one
+    tour.setScan(here);
+    mode = 'tour';
     setState('gate');
+    applyMode();
 }
 
 function setProgress(fraction, phase) {
@@ -332,6 +405,8 @@ async function loadRoom() {
             viewer.setActive(true);
             viewer.setImmersive(panel.classList.contains('is-immersive'));
             viewer.onUserMove = hideCard;
+            tour.attach(viewer);
+            tour.exposeHelpers();
             console.info(`Studio viewer: ${viewer.deviceType} renderer`);
             if (new URLSearchParams(location.search).has('debug')) window.viewer = viewer;
         }
@@ -340,6 +415,9 @@ async function loadRoom() {
             if (token === loadToken) setProgress(fraction, phase);
         });
         if (token !== loadToken) return;
+        // the tour takes the camera before the controls come on; free roam has the walking rig
+        if (mode === 'tour' && tourAvailable()) tour.start({ fly: false });
+        else viewer.setRig('walk');
         setState('inside');
         panel.focus({ preventScroll: true });
     } catch (err) {
@@ -389,6 +467,7 @@ panel.addEventListener('click', (e) => {
         return;
     }
     const action = e.target.closest('[data-action]')?.dataset.action;
+    if (action === 'mode') setMode(mode === 'tour' ? 'roam' : 'tour');
     if (action === 'look') lockPointer();
     if (action === 'close-card') hideCard();
     if (action === 'reset') {
@@ -404,6 +483,10 @@ panel.addEventListener('click', (e) => {
 
 // number keys jump to hero views, and keep working while the mouse is locked
 panel.addEventListener('keydown', (e) => {
+    if (panel.dataset.state === 'inside' && mode === 'tour') {
+        tour.key(e);
+        return;
+    }
     const m = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
     if (!m || e.metaKey || e.ctrlKey || e.altKey) return;
     if (!room()?.heroes?.[Number(m[1]) - 1]) return;
