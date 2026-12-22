@@ -160,19 +160,23 @@ export const STUDIOS = [
         letter: 'E',
         name: 'Studio E',
         status: 'Live scan',
-        // Gen1_MaskTest: Spirula, 3M gaussians / 40k steps, trained with extra SAM 2.1 shadow,
-        // flare and camera-body masks; cleaned in SuperSplat. Built with splat-transform 3.10.2,
-        // the pipeline's pinned converter (SOG v2 chunks): decimated to 50 / 25 / 10 %, then
+        // Base_combined_3M40k (2026-12-21): Spirula, 3M gaussians / 40k steps, trained on 800
+        // images from clips 020 and 021 together, no shadow masks. Turned into the frame of the
+        // master it replaced (Gen1_MaskTest), so the poses below carried over unchanged. Built
+        // with splat-transform 3.10.2, the pipeline's pinned converter (SOG v2 chunks): thinned
+        // to 2.55M, which kept the entry download at 46 MB and measured the same as all 3M
+        // against real photos, then 50 / 25 / 10 % of that:
         //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-        // 2.97M gaussians at LOD 0, 95.7 MB in 97 files. At the engine's default LOD distances
-        // the whole room is inside LOD 0, so entering fetches ~46 MB (the six LOD 0 chunks).
+        // 91.6 MB in 81 files. At the engine's default LOD distances the whole room is inside
+        // LOD 0, so entering fetches the four LOD 0 chunks. It has its own folder so a cached
+        // chunk of the earlier build, which used the same file names, can't mix with these.
         // Full record: the pipeline's scenes/jftr/studio-e/scene.json.
-        src: 'splats/studio-e/lod-meta.json',
-        // phones and WebGL2: the separately trained 1M run (Gen1_mobileSet), cleaned and turned
-        // into the desktop build's frame, as one bundled SOG v2. 15.4 MB, SH3.
-        srcMobile: 'splats/studio-e/studio-e-mobile.sog',
+        src: 'splats/studio-e/combined/lod-meta.json',
+        // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
+        // trim, as one bundled SOG v2. 999,878 gaussians, 16.8 MB, SH3.
+        srcMobile: 'splats/studio-e/combined/studio-e-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 103
-        poster: 'splats/studio-e/poster.webp',
+        poster: 'splats/studio-e/combined/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale was set by hand in SuperSplat and
         // sits within ~5% of the layout drawing, not yet confirmed, so no walk block yet.
         start: { position: [-2.3, 1.55, 0.04], target: [1.5, 1.4, 0.04] },
