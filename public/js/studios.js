@@ -96,21 +96,20 @@ export const STUDIOS = [
         letter: 'B',
         name: 'Studio B',
         status: 'Live scan',
-        // Will's SuperSplat master ("Studio B Master.ply", 2.92M gaussians, SH3) as a
-        // streamed LOD tree (LOD 0-3, 97 files, SOG v2), built with the pipeline's pinned
-        // splat-transform 3.10.2. It replaces the first scan (run 20261118-183213, 1.49M),
-        // but keeps that scan's frame so `start` and `heroes` still hold: the master is
-        // metric, and was moved onto the old frame by a similarity fit on splat centres
-        // (scale 0.343, yaw 67°; agrees with a direct fit to the old scan within 0.04°).
-        // So this frame is NOT metric (about 1 unit = 2.92 m) and its floor is not at
-        // y = 0, which is why there is still no walk block.
-        src: 'splats/studio-b/lod-meta.json',
-        // phones and WebGL2: Will's lite master (StudioBMobile_lite.ply, 588,467 splats,
-        // SH3), the same reconstruction as `src` (fits it to below its own point spacing),
-        // moved into the same frame. 10.6 MB.
-        srcMobile: 'splats/studio-b/studio-b-mobile.sog',
-        poster: 'splats/studio-b/poster.webp',
-        // Record for both: pipeline scripts/commands-studio-b.md, 2026-12-18.
+        // The combined solve of all five clips (run Base_combined_3M40k, 3M gaussians / 40k steps),
+        // as a streamed LOD tree (LOD 0-3, SOG v2, 81 files, 92.4 MB; LOD 0 is 2.55M gaussians),
+        // built with the pipeline's pinned splat-transform 3.10.2. Trimmed to the previous master's
+        // bounds, and the vocal booth window is cut to an empty opening, as it was in that master.
+        // It keeps the previous scans' frame, so `start` and `heroes` still hold. That frame is
+        // NOT metric (about 1 unit = 2.92 m) and its floor is not at y = 0, which is why there is
+        // still no walk block.
+        src: 'splats/studio-b/combined/lod-meta.json',
+        // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame, trim
+        // and window cut, as one bundled SOG v2. 985,829 gaussians, 16.7 MB, SH3.
+        srcMobile: 'splats/studio-b/combined/studio-b-mobile.sog',
+        // rendered from `start` in the 4:3 window at fov 82
+        poster: 'splats/studio-b/combined/poster.webp',
+        // Record: pipeline scripts/commands-studio-b.md, 2026-12-22.
         // Authored in the running viewer with the pose bench (?author), replacing a start
         // picked from offline splat-transform renders that put the camera a hand's width
         // behind the back wall — the room was there, the visitor was not in it. The opening
@@ -176,25 +175,61 @@ export const STUDIOS = [
             {
                 id: 'control',
                 name: 'Control room',
-                // StudioC_SHARP_master: Spirula, 3M gaussians / 40k steps on the Gen1 dataset
-                // (clip _030) with SAM 2.1 shadow/flare/camera-body masks and an unsharp-masked copy
-                // of the images; cleaned in SuperSplat. Built with splat-transform 3.10.2, the
-                // pipeline's pinned converter (SOG v2 chunks): decimated to 50 / 25 / 10 %, then
+                // Sharp_combined_3M40k (2026-12-22), Will's choice over the lighter-sharpened run and the
+                // scan it replaces (StudioC_SHARP_master). Spirula, 3M gaussians / 40k steps, trained on
+                // 800 images from the combined clips. Built with splat-transform 3.10.2, the pipeline's
+                // pinned converter (SOG v2 chunks): thinned to 2.55M to keep the entry download inside
+                // the 30-50 MB budget, then 50 / 25 / 10 % of that:
                 //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-                // 2.96M gaussians at LOD 0, 108 MB in 97 files. Full record: the pipeline's
-                // scenes/jftr/studio-c/scene.json.
-                src: 'splats/studio-c/control/lod-meta.json',
-                // phones and WebGL2: the separately trained 1M run (StudioC_Mobile_Sharp), cleaned and
-                // moved into the desktop build's frame, as one bundled SOG v2. 16.8 MB, SH3.
-                srcMobile: 'splats/studio-c/control/studio-c-mobile.sog',
+                // The booth window is cut to an empty portal, as in the scan it replaces. 91.8 MB in 81
+                // files. Full record: the pipeline's scenes/jftr/studio-c/scene.json.
+                src: 'splats/studio-c/control/combined/lod-meta.json',
+                // phones and WebGL2: its own 1M training on the same images (Sharp_Mobile_1M30k), same frame,
+                // trim and window cut, as one bundled SOG v2. 987,465 gaussians, 16.6 MB, SH3.
+                srcMobile: 'splats/studio-c/control/combined/studio-c-mobile.sog',
                 // rendered from `start` in the 4:3 window at fov 103
-                poster: 'splats/studio-c/control/poster.webp',
-                // Metric, floor at y = 0, default rotation. Scale set by hand in SuperSplat, not yet
-                // checked against the layout drawing, so no walk block yet. DRAFT start (back of the
-                // room facing the desk); no heroes until they are picked for this scan (the previous
-                // scan's hero poses were in its own frame and no longer apply).
-                start: { position: [-1.9, 1.55, 0], target: [2.2, 1.2, 0] },
-                fov: 103
+                poster: 'splats/studio-c/control/combined/poster.webp',
+                // Metric, floor at y = 0, default rotation. Same placement as the scan it replaces, raised
+                // 6.5 cm because that one's floor sat below zero; `start` is raised with it, so the opening
+                // view is unchanged. Scale checked on six 19-inch rack units and the Apple keyboard (within
+                // 0.15 %), not against the layout drawing. No walk block until the walkable area is checked.
+                start: { position: [-1.9, 1.615, 0], target: [2.2, 1.265, 0] },
+                fov: 103,
+                // PROPOSED views and DRAFT copy, for Will and JFTR to check. Framed to leave the bottom
+                // right clear for the card; the copy names only what can be read off the gear in the scan.
+                heroes: [
+                    {
+                        label: 'Console',
+                        caption: 'Two racks and a curved desk',
+                        description: `A curved black desk with a sloped rack built into each side: the interfaces and patching on the left, the analogue chain on the right. The chair sits on the centre line, with the screen and both monitors square in front of it.`,
+                        pose: { position: [-0.65, 1.5, -0.02], target: [1.1, 0.78, 0.06], fov: 90 }
+                    },
+                    {
+                        label: 'Monitors',
+                        caption: 'A PMC pair, over the racks',
+                        icon: 'speaker',
+                        description: `A pair of PMC monitors on stands behind the racks, turned in towards the chair. Two tall strips of light frame the treated wall between them, so the speakers and the screen hold the attention.`,
+                        pose: { position: [-0.35, 1.42, 0.02], target: [1.6, 1.22, 0.1], fov: 80 }
+                    },
+                    {
+                        label: 'Outboard',
+                        caption: 'Universal Audio, Tube-Tech',
+                        description: `The analogue chain on the right of the desk, tilted up towards the chair: a Universal Audio 1176LN and a Tube-Tech CL 1B among it. Each can be set by hand without leaving the listening position.`,
+                        pose: { position: [0.02, 1.3, 0.62], target: [0.82, 0.74, 0.9], fov: 66 }
+                    },
+                    {
+                        label: 'Patchbay',
+                        caption: 'Interfaces, patching and monitoring',
+                        description: `The room's connections on the left of the desk: two Universal Audio Apollo interfaces, the patchbays below them, and a panel of microphone, instrument, USB and headphone sockets. A Grace monitor controller sits beside it, and the patch cables hang at the end.`,
+                        pose: { position: [0.0, 1.3, -0.72], target: [0.82, 0.72, -0.62], fov: 68 }
+                    },
+                    {
+                        label: 'Lounge',
+                        caption: 'A seat behind the desk',
+                        description: `A brown leather sofa against the back wall, a deep armchair beside it and a glass-topped wicker table between them. Three pairs of headphones hang on the wall, ready for whoever sits down to listen.`,
+                        pose: { position: [0.1, 1.45, -0.35], target: [-2.4, 0.5, 0.2], fov: 93 }
+                    }
+                ]
             },
             {
                 id: 'booth',
@@ -212,19 +247,23 @@ export const STUDIOS = [
         letter: 'E',
         name: 'Studio E',
         status: 'Live scan',
-        // Gen1_MaskTest: Spirula, 3M gaussians / 40k steps, trained with extra SAM 2.1 shadow,
-        // flare and camera-body masks; cleaned in SuperSplat. Built with splat-transform 3.10.2,
-        // the pipeline's pinned converter (SOG v2 chunks): decimated to 50 / 25 / 10 %, then
+        // Base_combined_3M40k (2026-12-21): Spirula, 3M gaussians / 40k steps, trained on 800
+        // images from clips 020 and 021 together, no shadow masks. Turned into the frame of the
+        // master it replaced (Gen1_MaskTest), so the poses below carried over unchanged. Built
+        // with splat-transform 3.10.2, the pipeline's pinned converter (SOG v2 chunks): thinned
+        // to 2.55M, which kept the entry download at 46 MB and measured the same as all 3M
+        // against real photos, then 50 / 25 / 10 % of that:
         //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-        // 2.97M gaussians at LOD 0, 95.7 MB in 97 files. At the engine's default LOD distances
-        // the whole room is inside LOD 0, so entering fetches ~46 MB (the six LOD 0 chunks).
+        // 91.6 MB in 81 files. At the engine's default LOD distances the whole room is inside
+        // LOD 0, so entering fetches the four LOD 0 chunks. It has its own folder so a cached
+        // chunk of the earlier build, which used the same file names, can't mix with these.
         // Full record: the pipeline's scenes/jftr/studio-e/scene.json.
-        src: 'splats/studio-e/lod-meta.json',
-        // phones and WebGL2: the separately trained 1M run (Gen1_mobileSet), cleaned and turned
-        // into the desktop build's frame, as one bundled SOG v2. 15.4 MB, SH3.
-        srcMobile: 'splats/studio-e/studio-e-mobile.sog',
+        src: 'splats/studio-e/combined/lod-meta.json',
+        // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
+        // trim, as one bundled SOG v2. 999,878 gaussians, 16.8 MB, SH3.
+        srcMobile: 'splats/studio-e/combined/studio-e-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 103
-        poster: 'splats/studio-e/poster.webp',
+        poster: 'splats/studio-e/combined/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale was set by hand in SuperSplat and
         // sits within ~5% of the layout drawing, not yet confirmed, so no walk block yet.
         start: { position: [-2.3, 1.55, 0.04], target: [1.5, 1.4, 0.04] },
