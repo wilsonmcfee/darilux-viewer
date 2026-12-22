@@ -52,15 +52,18 @@ export const STUDIOS = [
         //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
         // 1,172 stray gaussians outside the room were trimmed, which also takes the window's blue light off
         // the floor, and 88,530 reflections behind the vocal booth glass were cut, so that window is an
-        // empty portal like Studio B's (both Will's choice). 93.1 MB in 81 files; entering fetches the four
+        // empty portal like Studio B's (both Will's choice). 93.2 MB in 81 files; entering fetches the four
         // LOD 0 chunks, 47.1 MB.
+        // v2 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+        // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+        // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
         // Full record: the pipeline's scenes/jftr/studio-a/scene.json.
-        src: 'splats/studio-a/combined/lod-meta.json',
+        src: 'splats/studio-a/combined-v2/lod-meta.json',
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame, trim
-        // and window cut, as one bundled SOG v2. 977,066 gaussians, 16.8 MB, SH3.
-        srcMobile: 'splats/studio-a/combined/studio-a-mobile.sog',
+        // and window cut, as one bundled SOG v2. 985,443 gaussians, 16.8 MB, SH3.
+        srcMobile: 'splats/studio-a/combined-v2/studio-a-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 103
-        poster: 'splats/studio-a/combined/poster.webp',
+        poster: 'splats/studio-a/combined-v2/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
         // the Apple keyboard on the desk (the solve was 3.6% small); not checked against the
         // layout drawing. Start picked by Will (the lounge, facing the desk). No walk block until the
@@ -97,18 +100,21 @@ export const STUDIOS = [
         name: 'Studio B',
         status: 'Live scan',
         // The combined solve of all five clips (run Base_combined_3M40k, 3M gaussians / 40k steps),
-        // as a streamed LOD tree (LOD 0-3, SOG v2, 81 files, 92.4 MB; LOD 0 is 2.55M gaussians),
+        // as a streamed LOD tree (LOD 0-3, SOG v2, 81 files, 92.2 MB; LOD 0 is 2.55M gaussians),
         // built with the pipeline's pinned splat-transform 3.10.2. Trimmed to the previous master's
         // bounds, and the vocal booth window is cut to an empty opening, as it was in that master.
         // It keeps the previous scans' frame, so `start` and `heroes` still hold. That frame is
         // NOT metric (about 1 unit = 2.92 m) and its floor is not at y = 0, which is why there is
         // still no walk block.
-        src: 'splats/studio-b/combined/lod-meta.json',
+        // v2 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+        // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+        // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
+        src: 'splats/studio-b/combined-v2/lod-meta.json',
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame, trim
-        // and window cut, as one bundled SOG v2. 985,829 gaussians, 16.7 MB, SH3.
-        srcMobile: 'splats/studio-b/combined/studio-b-mobile.sog',
+        // and window cut, as one bundled SOG v2. 994,093 gaussians, 16.7 MB, SH3.
+        srcMobile: 'splats/studio-b/combined-v2/studio-b-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 82
-        poster: 'splats/studio-b/combined/poster.webp',
+        poster: 'splats/studio-b/combined-v2/poster.webp',
         // Record: pipeline scripts/commands-studio-b.md, 2026-12-22.
         // Authored in the running viewer with the pose bench (?author), replacing a start
         // picked from offline splat-transform renders that put the camera a hand's width
@@ -181,14 +187,17 @@ export const STUDIOS = [
                 // pinned converter (SOG v2 chunks): thinned to 2.55M to keep the entry download inside
                 // the 30-50 MB budget, then 50 / 25 / 10 % of that:
                 //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-                // The booth window is cut to an empty portal, as in the scan it replaces. 91.8 MB in 81
+                // The booth window is cut to an empty portal, as in the scan it replaces. 91.5 MB in 81
                 // files. Full record: the pipeline's scenes/jftr/studio-c/scene.json.
-                src: 'splats/studio-c/control/combined/lod-meta.json',
+                // v2 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+                // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+                // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
+                src: 'splats/studio-c/control/combined-v2/lod-meta.json',
                 // phones and WebGL2: its own 1M training on the same images (Sharp_Mobile_1M30k), same frame,
-                // trim and window cut, as one bundled SOG v2. 987,465 gaussians, 16.6 MB, SH3.
-                srcMobile: 'splats/studio-c/control/combined/studio-c-mobile.sog',
+                // trim and window cut, as one bundled SOG v2. 990,154 gaussians, 16.6 MB, SH3.
+                srcMobile: 'splats/studio-c/control/combined-v2/studio-c-mobile.sog',
                 // rendered from `start` in the 4:3 window at fov 103
-                poster: 'splats/studio-c/control/combined/poster.webp',
+                poster: 'splats/studio-c/control/combined-v2/poster.webp',
                 // Metric, floor at y = 0, default rotation. Same placement as the scan it replaces, raised
                 // 6.5 cm because that one's floor sat below zero; `start` is raised with it, so the opening
                 // view is unchanged. Scale checked on six 19-inch rack units and the Apple keyboard (within
@@ -252,17 +261,20 @@ export const STUDIOS = [
         // (SOG v2 chunks): thinned to 2.55M to keep the entry download inside the 30-50 MB budget, then
         // 50 / 25 / 10 % of that:
         //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-        // 299 stray gaussians outside the room were trimmed. 92.3 MB in 81 files.
+        // 299 stray gaussians outside the room were trimmed. 92.0 MB in 81 files.
         // v2: the operator's shadow, stored under the floor by the rug's back left corner and seen
         // only from the back of the room, recoloured to the wood on both files. It has its own folder
         // so a cached chunk of the first build, which used the same file names, can't mix in.
+        // v3 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+        // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+        // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
         // Full record: the pipeline's scenes/jftr/studio-d/scene.json.
-        src: 'splats/studio-d/combined-v2/lod-meta.json',
+        src: 'splats/studio-d/combined-v3/lod-meta.json',
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
-        // trim, as one bundled SOG v2. 999,722 gaussians, 17.0 MB, SH3.
-        srcMobile: 'splats/studio-d/combined-v2/studio-d-mobile.sog',
+        // trim, as one bundled SOG v2. 1,002,991 gaussians, 16.9 MB, SH3.
+        srcMobile: 'splats/studio-d/combined-v3/studio-d-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 100
-        poster: 'splats/studio-d/combined-v2/poster.webp',
+        poster: 'splats/studio-d/combined-v3/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
         // the Apple keyboard (the solve was 2.397x small); not checked against the layout drawing.
         // No walk block until the walkable area is checked. PROPOSED start and heroes, for Will.
@@ -316,18 +328,21 @@ export const STUDIOS = [
         // to 2.55M, which kept the entry download at 46 MB and measured the same as all 3M
         // against real photos, then 50 / 25 / 10 % of that:
         //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-        // 91.5 MB in 81 files. At the engine's default LOD distances the whole room is inside
+        // 91.3 MB in 81 files. At the engine's default LOD distances the whole room is inside
         // LOD 0, so entering fetches the four LOD 0 chunks. It has its own folder so a cached
         // chunk of the earlier build, which used the same file names, can't mix with these.
         // v2 (2026-12-22): the operator's shadow by the armchair and the right-hand speakers was
         // recoloured, on the desktop and phone files; same frame, trim and splat counts.
+        // v3 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+        // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+        // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
         // Full record: the pipeline's scenes/jftr/studio-e/scene.json.
-        src: 'splats/studio-e/combined-v2/lod-meta.json',
+        src: 'splats/studio-e/combined-v3/lod-meta.json',
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
-        // trim, as one bundled SOG v2. 999,878 gaussians, 16.8 MB, SH3.
-        srcMobile: 'splats/studio-e/combined-v2/studio-e-mobile.sog',
+        // trim, as one bundled SOG v2. 1,004,873 gaussians, 16.8 MB, SH3.
+        srcMobile: 'splats/studio-e/combined-v3/studio-e-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 103
-        poster: 'splats/studio-e/combined-v2/poster.webp',
+        poster: 'splats/studio-e/combined-v3/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale was set by hand in SuperSplat and
         // sits within ~5% of the layout drawing, not yet confirmed, so no walk block yet.
         start: { position: [-2.3, 1.55, 0.04], target: [1.5, 1.4, 0.04] },
