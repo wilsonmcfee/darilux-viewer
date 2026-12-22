@@ -144,8 +144,8 @@ export const STUDIOS = [
                 // 0.15 %), not against the layout drawing. No walk block until the walkable area is checked.
                 start: { position: [-1.9, 1.615, 0], target: [2.2, 1.265, 0] },
                 fov: 103,
-                // PROPOSED views and DRAFT copy, for Will and JFTR to check. Framed to leave the bottom
-                // right clear for the card; the copy names only what can be read off the gear in the scan.
+                // Views and copy approved by Will, 2026-12-22. Framed to leave the bottom right clear for
+                // the card; the copy names only what can be read off the gear in the scan.
                 heroes: [
                     {
                         label: 'Console',
