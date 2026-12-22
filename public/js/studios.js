@@ -40,6 +40,58 @@
 
 export const STUDIOS = [
     {
+        id: 'a',
+        letter: 'A',
+        name: 'Studio A',
+        status: 'Live scan',
+        // Base_nomasks_gen1settings_3M40k (2026-12-21): Spirula, 3M gaussians / 40k steps, trained
+        // on 800 images from clips 010-013 together (the fixed-exposure ones), no shadow masks.
+        // Built with splat-transform 3.10.2, the pipeline's pinned converter (SOG v2 chunks):
+        // thinned to 2.55M to keep the entry download inside the 30-50 MB budget, then
+        // 50 / 25 / 10 % of that:
+        //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
+        // 1,172 stray gaussians outside the room were trimmed, which also takes the window's blue light off
+        // the floor, and 88,530 reflections behind the vocal booth glass were cut, so that window is an
+        // empty portal like Studio B's (both Will's choice). 93.1 MB in 81 files; entering fetches the four
+        // LOD 0 chunks, 47.1 MB.
+        // Full record: the pipeline's scenes/jftr/studio-a/scene.json.
+        src: 'splats/studio-a/combined/lod-meta.json',
+        // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame, trim
+        // and window cut, as one bundled SOG v2. 977,066 gaussians, 16.8 MB, SH3.
+        srcMobile: 'splats/studio-a/combined/studio-a-mobile.sog',
+        // rendered from `start` in the 4:3 window at fov 103
+        poster: 'splats/studio-a/combined/poster.webp',
+        // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
+        // the Apple keyboard on the desk (the solve was 3.6% small); not checked against the
+        // layout drawing. Start picked by Will (the lounge, facing the desk). No walk block until the
+        // walkable area is checked.
+        start: { position: [-2.1, 1.55, 0.1], target: [1.6, 1.3, 0.05] },
+        fov: 103,
+        // Framed to leave the bottom right clear for the card. As in Studio B, the copy names only
+        // what can be read off the gear in the scan. Copy approved by Will, 2026-12-22.
+        heroes: [
+            {
+                label: 'PMC mains',
+                caption: 'Set into the front wall',
+                icon: 'speaker',
+                description: `A pair of PMC mains built into the front wall, angled in towards the chair with the screen between them. Their amplifiers sit in timber-framed bays just below. The desk stays low enough to keep the line from speaker to listener clear.`,
+                pose: { position: [0.1, 1.62, -0.05], target: [2.4, 1.45, 0.05], fov: 90 }
+            },
+            {
+                label: 'Outboard',
+                caption: 'Tube-Tech, Universal Audio, API',
+                description: `The analogue chain, racked into the desk within reach of the chair: a Tube-Tech CL 1B and a Universal Audio 1176LN for compression, with four channels of API preamp above them. A level can be set by hand while the take is still running.`,
+                pose: { position: [0.12, 1.3, 0.75], target: [0.8, 0.68, 1.09], fov: 82 }
+            },
+            {
+                label: 'Lounge',
+                caption: 'Room for everyone to listen',
+                description: `A deep sofa runs along the back wall and turns the corner, with three stools on the rug in front. It faces the mains across the whole room, so the people who came to listen hear the mix from a proper seat and stay out of the engineer's way.`,
+                pose: { position: [-0.6, 1.5, 0.9], target: [-3.0, 0.35, 0.35] }
+            }
+        ]
+    },
+    {
         id: 'b',
         letter: 'B',
         name: 'Studio B',
