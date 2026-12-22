@@ -68,7 +68,7 @@ export const STUDIOS = [
         start: { position: [-2.1, 1.55, 0.1], target: [1.6, 1.3, 0.05] },
         fov: 103,
         // Framed to leave the bottom right clear for the card. As in Studio B, the copy names only
-        // what can be read off the gear in the scan. DRAFT copy, for Will and JFTR to check.
+        // what can be read off the gear in the scan. Copy approved by Will, 2026-12-22.
         heroes: [
             {
                 label: 'PMC mains',
