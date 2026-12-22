@@ -243,6 +243,65 @@ export const STUDIOS = [
         ]
     },
     {
+        id: 'd',
+        letter: 'D',
+        name: 'Studio D',
+        status: 'Live scan',
+        // Base_combined_3M40k (2026-12-22): Spirula, 3M gaussians / 40k steps, trained on 800 images
+        // from the combined clips. Built with splat-transform 3.10.2, the pipeline's pinned converter
+        // (SOG v2 chunks): thinned to 2.55M to keep the entry download inside the 30-50 MB budget, then
+        // 50 / 25 / 10 % of that:
+        //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
+        // 299 stray gaussians outside the room were trimmed. 92.4 MB in 81 files.
+        // Full record: the pipeline's scenes/jftr/studio-d/scene.json.
+        src: 'splats/studio-d/combined/lod-meta.json',
+        // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
+        // trim, as one bundled SOG v2. 999,722 gaussians, 17.0 MB, SH3.
+        srcMobile: 'splats/studio-d/combined/studio-d-mobile.sog',
+        // rendered from `start` in the 4:3 window at fov 100
+        poster: 'splats/studio-d/combined/poster.webp',
+        // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
+        // the Apple keyboard (the solve was 2.397x small); not checked against the layout drawing.
+        // No walk block until the walkable area is checked. PROPOSED start and heroes, for Will.
+        start: { position: [-2.25, 1.55, 0.75], target: [0.6, 1.0, 0.72] },
+        fov: 100,
+        // Framed to leave the bottom right clear for the card. As in Studios A and B, the copy names
+        // only what can be read off the gear in the scan. DRAFT copy, for Will and JFTR to check.
+        heroes: [
+            {
+                label: 'Monitors',
+                caption: 'A PMC pair, on stands',
+                icon: 'speaker',
+                description: `A pair of PMC monitors on stands, turned in towards the chair with the screen between them. The walls around them are dark and treated from floor to ceiling, so the speakers and the screen are what hold the attention.`,
+                pose: { position: [-1.05, 1.45, 0.72], target: [1.0, 1.1, 0.78], fov: 90 }
+            },
+            {
+                label: 'Desk',
+                caption: 'Everything within one reach',
+                description: `A plain desk with only what a session needs on it: the monitor controller on the left, keyboard and mouse in the middle, and a small set of shortcut keys under the screen. The outboard rack stands at its right-hand edge.`,
+                pose: { position: [-0.75, 1.4, 0.6], target: [0.25, 0.55, 0.95], fov: 85 }
+            },
+            {
+                label: 'Outboard',
+                caption: 'BAE, Universal Audio, Tube-Tech',
+                description: `The analogue chain in one sloped rack beside the chair: a BAE preamp, a Universal Audio 1176LN and a Tube-Tech CL 1B. Each can be set by hand without leaving the listening position.`,
+                pose: { position: [-0.85, 1.3, 1.1], target: [0.03, 0.17, 2.07], fov: 74 }
+            },
+            {
+                label: 'Patchbay',
+                caption: 'Converters, monitoring and patching',
+                description: `The room's connections in one wooden rack: a Grace m905 for monitoring, two Universal Audio Apollo interfaces, an Aviom input module and the patchbays below them. The patch cables wait on top.`,
+                pose: { position: [-0.85, 0.95, 0.05], target: [0.15, 0.36, -0.36], fov: 74 }
+            },
+            {
+                label: 'Lounge',
+                caption: 'A seat behind the desk',
+                description: `A tufted black sofa against the back wall, with a rug and a low stool in front of it. It faces the monitors, so whoever comes to listen can hear the mix from a proper seat.`,
+                pose: { position: [-1.0, 1.5, 0.35], target: [-3.0, 0.4, 0.85] }
+            }
+        ]
+    },
+    {
         id: 'e',
         letter: 'E',
         name: 'Studio E',
