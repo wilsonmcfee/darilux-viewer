@@ -133,9 +133,9 @@ export const STUDIOS = [
                 // The booth window is cut to an empty portal, as in the scan it replaces. 91.8 MB in 81
                 // files. Full record: the pipeline's scenes/jftr/studio-c/scene.json.
                 src: 'splats/studio-c/control/combined/lod-meta.json',
-                // phones and WebGL2: still the previous scan's 1M file (floor 6.5 cm lower) until the matching
-                // one is trained and checked.
-                srcMobile: 'splats/studio-c/control/studio-c-mobile.sog',
+                // phones and WebGL2: its own 1M training on the same images (Sharp_Mobile_1M30k), same frame,
+                // trim and window cut, as one bundled SOG v2. 987,465 gaussians, 16.6 MB, SH3.
+                srcMobile: 'splats/studio-c/control/combined/studio-c-mobile.sog',
                 // rendered from `start` in the 4:3 window at fov 103
                 poster: 'splats/studio-c/control/combined/poster.webp',
                 // Metric, floor at y = 0, default rotation. Same placement as the scan it replaces, raised
