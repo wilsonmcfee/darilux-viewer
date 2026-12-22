@@ -52,9 +52,9 @@ export const STUDIOS = [
         // NOT metric (about 1 unit = 2.92 m) and its floor is not at y = 0, which is why there is
         // still no walk block.
         src: 'splats/studio-b/combined/lod-meta.json',
-        // phones and WebGL2: still the previous model (Will's lite master, 588,467 splats, SH3,
-        // 10.6 MB), in the same frame, until this model's own 1M training is in.
-        srcMobile: 'splats/studio-b/studio-b-mobile.sog',
+        // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame, trim
+        // and window cut, as one bundled SOG v2. 985,829 gaussians, 16.7 MB, SH3.
+        srcMobile: 'splats/studio-b/combined/studio-b-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 82
         poster: 'splats/studio-b/combined/poster.webp',
         // Record: pipeline scripts/commands-studio-b.md, 2026-12-22.
