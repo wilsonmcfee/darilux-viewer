@@ -60,7 +60,7 @@ export const STUDIOS = [
         poster: 'splats/studio-a/combined/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
         // the Apple keyboard on the desk (the solve was 3.6% small); not checked against the
-        // layout drawing. DRAFT start (the lounge, facing the desk); no heroes until they are
+        // layout drawing. Start picked by Will (the lounge, facing the desk); no heroes until they are
         // picked, and no walk block until the walkable area is.
         start: { position: [-2.1, 1.55, 0.1], target: [1.6, 1.3, 0.05] },
         fov: 103
