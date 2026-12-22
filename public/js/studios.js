@@ -123,25 +123,61 @@ export const STUDIOS = [
             {
                 id: 'control',
                 name: 'Control room',
-                // StudioC_SHARP_master: Spirula, 3M gaussians / 40k steps on the Gen1 dataset
-                // (clip _030) with SAM 2.1 shadow/flare/camera-body masks and an unsharp-masked copy
-                // of the images; cleaned in SuperSplat. Built with splat-transform 3.10.2, the
-                // pipeline's pinned converter (SOG v2 chunks): decimated to 50 / 25 / 10 %, then
+                // Sharp_combined_3M40k (2026-12-22), Will's choice over the lighter-sharpened run and the
+                // scan it replaces (StudioC_SHARP_master). Spirula, 3M gaussians / 40k steps, trained on
+                // 800 images from the combined clips. Built with splat-transform 3.10.2, the pipeline's
+                // pinned converter (SOG v2 chunks): thinned to 2.55M to keep the entry download inside
+                // the 30-50 MB budget, then 50 / 25 / 10 % of that:
                 //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-                // 2.96M gaussians at LOD 0, 108 MB in 97 files. Full record: the pipeline's
-                // scenes/jftr/studio-c/scene.json.
-                src: 'splats/studio-c/control/lod-meta.json',
-                // phones and WebGL2: the separately trained 1M run (StudioC_Mobile_Sharp), cleaned and
-                // moved into the desktop build's frame, as one bundled SOG v2. 16.8 MB, SH3.
-                srcMobile: 'splats/studio-c/control/studio-c-mobile.sog',
+                // The booth window is cut to an empty portal, as in the scan it replaces. 91.8 MB in 81
+                // files. Full record: the pipeline's scenes/jftr/studio-c/scene.json.
+                src: 'splats/studio-c/control/combined/lod-meta.json',
+                // phones and WebGL2: its own 1M training on the same images (Sharp_Mobile_1M30k), same frame,
+                // trim and window cut, as one bundled SOG v2. 987,465 gaussians, 16.6 MB, SH3.
+                srcMobile: 'splats/studio-c/control/combined/studio-c-mobile.sog',
                 // rendered from `start` in the 4:3 window at fov 103
-                poster: 'splats/studio-c/control/poster.webp',
-                // Metric, floor at y = 0, default rotation. Scale set by hand in SuperSplat, not yet
-                // checked against the layout drawing, so no walk block yet. DRAFT start (back of the
-                // room facing the desk); no heroes until they are picked for this scan (the previous
-                // scan's hero poses were in its own frame and no longer apply).
-                start: { position: [-1.9, 1.55, 0], target: [2.2, 1.2, 0] },
-                fov: 103
+                poster: 'splats/studio-c/control/combined/poster.webp',
+                // Metric, floor at y = 0, default rotation. Same placement as the scan it replaces, raised
+                // 6.5 cm because that one's floor sat below zero; `start` is raised with it, so the opening
+                // view is unchanged. Scale checked on six 19-inch rack units and the Apple keyboard (within
+                // 0.15 %), not against the layout drawing. No walk block until the walkable area is checked.
+                start: { position: [-1.9, 1.615, 0], target: [2.2, 1.265, 0] },
+                fov: 103,
+                // PROPOSED views and DRAFT copy, for Will and JFTR to check. Framed to leave the bottom
+                // right clear for the card; the copy names only what can be read off the gear in the scan.
+                heroes: [
+                    {
+                        label: 'Console',
+                        caption: 'Two racks and a curved desk',
+                        description: `A curved black desk with a sloped rack built into each side: the interfaces and patching on the left, the analogue chain on the right. The chair sits on the centre line, with the screen and both monitors square in front of it.`,
+                        pose: { position: [-0.65, 1.5, -0.02], target: [1.1, 0.78, 0.06], fov: 90 }
+                    },
+                    {
+                        label: 'Monitors',
+                        caption: 'A PMC pair, over the racks',
+                        icon: 'speaker',
+                        description: `A pair of PMC monitors on stands behind the racks, turned in towards the chair. Two tall strips of light frame the treated wall between them, so the speakers and the screen hold the attention.`,
+                        pose: { position: [-0.35, 1.42, 0.02], target: [1.6, 1.22, 0.1], fov: 80 }
+                    },
+                    {
+                        label: 'Outboard',
+                        caption: 'Universal Audio, Tube-Tech',
+                        description: `The analogue chain on the right of the desk, tilted up towards the chair: a Universal Audio 1176LN and a Tube-Tech CL 1B among it. Each can be set by hand without leaving the listening position.`,
+                        pose: { position: [0.02, 1.3, 0.62], target: [0.82, 0.74, 0.9], fov: 66 }
+                    },
+                    {
+                        label: 'Patchbay',
+                        caption: 'Interfaces, patching and monitoring',
+                        description: `The room's connections on the left of the desk: two Universal Audio Apollo interfaces, the patchbays below them, and a panel of microphone, instrument, USB and headphone sockets. A Grace monitor controller sits beside it, and the patch cables hang at the end.`,
+                        pose: { position: [0.0, 1.3, -0.72], target: [0.82, 0.72, -0.62], fov: 68 }
+                    },
+                    {
+                        label: 'Lounge',
+                        caption: 'A seat behind the desk',
+                        description: `A brown leather sofa against the back wall, a deep armchair beside it and a glass-topped wicker table between them. Three pairs of headphones hang on the wall, ready for whoever sits down to listen.`,
+                        pose: { position: [0.1, 1.45, -0.35], target: [-2.4, 0.5, 0.2], fov: 93 }
+                    }
+                ]
             },
             {
                 id: 'booth',
