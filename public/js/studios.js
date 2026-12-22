@@ -44,21 +44,20 @@ export const STUDIOS = [
         letter: 'B',
         name: 'Studio B',
         status: 'Live scan',
-        // Will's SuperSplat master ("Studio B Master.ply", 2.92M gaussians, SH3) as a
-        // streamed LOD tree (LOD 0-3, 97 files, SOG v2), built with the pipeline's pinned
-        // splat-transform 3.10.2. It replaces the first scan (run 20261118-183213, 1.49M),
-        // but keeps that scan's frame so `start` and `heroes` still hold: the master is
-        // metric, and was moved onto the old frame by a similarity fit on splat centres
-        // (scale 0.343, yaw 67°; agrees with a direct fit to the old scan within 0.04°).
-        // So this frame is NOT metric (about 1 unit = 2.92 m) and its floor is not at
-        // y = 0, which is why there is still no walk block.
-        src: 'splats/studio-b/lod-meta.json',
-        // phones and WebGL2: Will's lite master (StudioBMobile_lite.ply, 588,467 splats,
-        // SH3), the same reconstruction as `src` (fits it to below its own point spacing),
-        // moved into the same frame. 10.6 MB.
+        // The combined solve of all five clips (run Base_combined_3M40k, 3M gaussians / 40k steps),
+        // as a streamed LOD tree (LOD 0-3, SOG v2, 81 files, 92.4 MB; LOD 0 is 2.55M gaussians),
+        // built with the pipeline's pinned splat-transform 3.10.2. Trimmed to the previous master's
+        // bounds, and the vocal booth window is cut to an empty opening, as it was in that master.
+        // It keeps the previous scans' frame, so `start` and `heroes` still hold. That frame is
+        // NOT metric (about 1 unit = 2.92 m) and its floor is not at y = 0, which is why there is
+        // still no walk block.
+        src: 'splats/studio-b/combined/lod-meta.json',
+        // phones and WebGL2: still the previous model (Will's lite master, 588,467 splats, SH3,
+        // 10.6 MB), in the same frame, until this model's own 1M training is in.
         srcMobile: 'splats/studio-b/studio-b-mobile.sog',
-        poster: 'splats/studio-b/poster.webp',
-        // Record for both: pipeline scripts/commands-studio-b.md, 2026-12-18.
+        // rendered from `start` in the 4:3 window at fov 82
+        poster: 'splats/studio-b/combined/poster.webp',
+        // Record: pipeline scripts/commands-studio-b.md, 2026-12-22.
         // Authored in the running viewer with the pose bench (?author), replacing a start
         // picked from offline splat-transform renders that put the camera a hand's width
         // behind the back wall — the room was there, the visitor was not in it. The opening
