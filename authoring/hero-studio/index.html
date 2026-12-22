@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero Studio · Darilux</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231b1a18'/%3E%3Cpath d='M8 2v12' stroke='%23ff3b2a' stroke-width='1.6'/%3E%3Ccircle cx='8' cy='7' r='2.2' fill='%23ff3b2a'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@400;500&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="studio.css">
+<script type="importmap">
+{ "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.22.3/build/playcanvas.min.mjs" } }
+</script>
+<script type="module" src="main.js"></script>
+</head>
+<body>
+
+<header class="top">
+  <h1>Hero Studio</h1>
+  <nav class="rooms" id="rooms" aria-label="Rooms"></nav>
+  <p class="saved" id="saved" role="status"></p>
+  <button type="button" class="btn quiet" id="restore" title="A version that never reached the disk is still in this browser. Undo takes it back out." hidden>Restore unsaved version</button>
+  <button type="button" class="btn quiet" id="copy" title="This room's points as source, for pasting by hand">Copy as code</button>
+  <a class="btn" id="see" href="/viewer/" target="hero-studio-viewer" title="The site's own viewer with the points saved here. Nothing goes live.">See it in the viewer</a>
+</header>
+
+<aside class="points" aria-label="Hero points">
+  <h2 id="room-name"></h2>
+  <ol id="points"></ol>
+  <button type="button" class="btn quiet" id="add">Add this view as a point</button>
+</aside>
+
+<main class="centre">
+  <div class="frame" id="frame">
+    <div class="surface" id="surface" tabindex="0" aria-label="The room. Drag to turn about the line, wheel to come closer.">
+      <canvas id="scan"></canvas>
+      <canvas id="photo"></canvas>
+      <div class="rail-guide" id="rail-guide" hidden><span>The tour's list covers this third</span></div>
+      <div class="tag" id="tag" hidden></div>
+      <div class="ping" id="ping"></div>
+      <div class="cover" id="cover">
+        <p id="cover-title">Opening the room</p>
+        <div class="track"><i id="cover-fill"></i></div>
+        <p class="small" id="cover-note"></p>
+      </div>
+    </div>
+  </div>
+  <div class="bar">
+    <div class="view-state" id="view-state">
+      <span id="view-text">Saved view</span>
+      <button type="button" class="btn go" id="keep" hidden>Keep this view</button>
+      <button type="button" class="btn quiet" id="back" hidden>Go back</button>
+    </div>
+    <div class="tools">
+      <span class="gpu" id="gpu" title="Something else, such as splat training, is using the graphics card. Photographs here are made from fewer samples until it is free." hidden>GPU busy, lighter preview</span>
+      <span class="develop" id="develop" hidden><i></i><b></b></span>
+      <button type="button" class="btn quiet" id="compare" title="Hold to see the scan without the look (C)">Hold to compare</button>
+      <label class="check"><input type="checkbox" id="rail"> Tour list</label>
+      <button type="button" class="btn quiet" id="photo-save">Save photo</button>
+      <button type="button" class="btn" id="play">Play arrival</button>
+    </div>
+  </div>
+</main>
+
+<aside class="panel" aria-label="Settings">
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" id="tab-pivot" aria-controls="pane-pivot" aria-selected="true"><b>1</b> Pivot</button>
+    <button type="button" role="tab" id="tab-look" aria-controls="pane-look" aria-selected="false"><b>2</b> Recapture</button>
+  </div>
+  <div class="pane" id="pane-pivot" role="tabpanel" aria-labelledby="tab-pivot"></div>
+  <div class="pane" id="pane-look" role="tabpanel" aria-labelledby="tab-look" hidden></div>
+</aside>
+
+<div class="toast" id="toast" role="status"></div>
+</body>
+</html>
