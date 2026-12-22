@@ -242,6 +242,11 @@ export class TourControls {
         return !!this._flight;
     }
 
+    // what the camera turns about, or will once the flight in progress has landed
+    get pivot() {
+        return [...(this._flight?.goal ?? this._s).pivot];
+    }
+
     _state(pose) {
         return stateFromPose(pose, this._armed ?? {}, pose.fov ?? this._armedFov, this.defaultAim);
     }

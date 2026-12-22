@@ -267,3 +267,20 @@
 @media (prefers-reduced-motion:reduce){
   .tour-rail, .tour-card, .tour-card-body, .tour-dot, .tour-play, .tour-veil, .mode-switch-track::after{ transition-duration:.01ms !important }
 }
+
+/* ---- the photograph: a point's authored look, drawn over the scan (js/recapture.js) ---- */
+
+.panel .viewer-photo{ pointer-events:none }
+.panel .viewer-photo[hidden]{ display:none }
+
+.tour-card-caption{
+  margin:0 0 7px; font-family:var(--ui); font-size:10px; font-weight:500; line-height:1.4;
+  letter-spacing:.06em; color:rgb(var(--cream) / .56);
+}
+.tour-card-caption:last-child{ margin-bottom:0 }
+
+/* the studio's other rooms close the list: a ring in the accent where a point has a dot, since choosing
+   one goes through a door rather than across the room */
+.tour-door .tour-dot{ border-color:rgb(184 57 46 / .9) }
+.tour-door .tour-node:hover .tour-dot{ background:var(--accent); border-color:var(--accent) }
+.panel[data-mode="tour"] .rooms{ display:none }

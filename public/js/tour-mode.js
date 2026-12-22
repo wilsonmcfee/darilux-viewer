@@ -23,10 +23,28 @@ const DWELL = 8500;
 const RING_R = 16.5;                 // matches the circle in index.html
 const RING_C = 2 * Math.PI * RING_R;
 const BUSY_RETRY = 1200;             // the run waits this long rather than pulling a view away mid-drag
+const ARRIVE = { fly: FLY_SECONDS, rack: 1.1, from: 'far' };
+
+// A room's authored points (tour-points.js) as its `tour` block. They stand in for any tour the room's own
+// entry carries. A point drafted from one of the room's hero views names it, and takes its words from there,
+// so the copy on the site is written once.
+export function withAuthored(scan, authored) {
+    if (!authored?.points?.length) return scan;
+    const heroes = scan.heroes ?? [];
+    const points = authored.points.map((p) => {
+        const hero = p.hero === undefined ? null : heroes.find((h) => h.label === p.hero) ?? heroes[p.hero];
+        return hero ? { caption: hero.caption, blurb: hero.description, ...p } : p;
+    });
+    return { ...scan, tour: { title: authored.title, points } };
+}
+
+// does this point ask for more than the scan as it is?
+const looked = (point, scan) => (point.lens !== false && !!(point.lens || scan?.tour?.lens)) || !!point.light || !!Object.keys(point.grade ?? {}).length;
 
 export class TourLayer {
     scan = null;
     points = [];
+    doors = [];           // the studio's other rooms, at the foot of the rail
     active = -1;          // the point the camera is on, or heading for
     open = false;         // is that point's card open
     playing = false;
@@ -36,7 +54,8 @@ export class TourLayer {
     _dwell = 0;
     _follow = 0;
 
-    constructor(panel) {
+    // `onRoom(i)`: the visitor chose another room of this studio from the rail
+    constructor(panel, { onRoom } = {}) {
         this.panel = panel;
         this.rail = panel.querySelector('.tour-rail');
         this.list = panel.querySelector('.tour-points');
@@ -47,6 +66,11 @@ export class TourLayer {
 
         this.playBtn.addEventListener('click', () => (this.playing ? this.pause() : this.play()));
         this.list.addEventListener('click', (e) => {
+            const door = e.target.closest('[data-door]')?.dataset.door;
+            if (door !== undefined) {
+                onRoom?.(Number(door));
+                return;
+            }
             const i = e.target.closest('[data-point]')?.dataset.point;
             if (i === undefined) return;
             this.toggleCard(Number(i));
@@ -63,9 +87,17 @@ export class TourLayer {
         return 'Drag to turn the piece · wheel to come closer · 1–9 for a point · Space plays the tour';
     }
 
-    // the scan the window is showing, or null; renders its rail (empty without a tour block)
-    setScan(scan) {
+    // some point of this room is shot through a lens, a light or a grade
+    get hasLooks() {
+        return this.points.some((p) => looked(p, this.scan));
+    }
+
+    // The scan the window is showing, or null; renders its rail (empty without a tour block). `doors` are
+    // the studio's other rooms, [{ index, name }]: a vocal booth is one of its studio's hero points, and
+    // choosing it goes in.
+    setScan(scan, doors = []) {
         this.scan = scan;
+        this.doors = doors;
         this.points = scan?.tour?.points ?? [];
         this.reset();
         this._render();
@@ -89,6 +121,7 @@ export class TourLayer {
     // free roam, it flies back to the point it was on.
     start({ fly = false } = {}) {
         if (!this.available || !this.viewer) return;
+        this.viewer.useLooks(this.hasLooks);
         this.viewer.setRig('tour');
         this.live = true;
         this.select(Math.max(this.active, 0), { fly });
@@ -97,7 +130,7 @@ export class TourLayer {
     // Hand the camera back (free roam, or leaving the room). The point is remembered.
     stop() {
         this.pause();
-        if (this.live) this.viewer?.setLens(null);
+        if (this.live) this.viewer?.setShot(null);
         this.live = false;
     }
 
@@ -122,8 +155,8 @@ export class TourLayer {
             this._ring(0);
             // the lens stops down for the move and racks onto the subject when the camera lands:
             // a defocus computed for the last point's subject would smear the whole flight
-            this.viewer.setLens(null);
-            this.viewer.flyTo(point.pose, FLY_SECONDS);
+            this.viewer.setShot(null);
+            this.viewer.flyTo(point.pose, point.arrive?.fly ?? ARRIVE.fly);
         } else {
             this.viewer.jumpTo(point.pose);
             this._focus();
@@ -132,26 +165,35 @@ export class TourLayer {
         this._paint();
     }
 
-    // ---- synthetic recapture: the lens a point is shot through --------------------------------
-    // `tour.lens` is the room's default, a point's own `lens` is laid over it, and `lens: false`
-    // shoots that point all-sharp. Focus defaults to the point's measured orbit radius, which is
-    // already the distance to its subject along the aim. `unitsPerMetre` converts the scene's units
-    // for the aperture maths (see dof.js); a metric room leaves it at 1.
-    lensFor(point) {
-        if (!point || point.lens === false || (!point.lens && !this.scan?.tour?.lens)) return null;
-        const lens = { ...(this.scan.tour.lens ?? {}), ...(point.lens ?? {}) };
-        return {
-            fNumber: lens.fNumber ?? 2,
-            isolation: lens.isolation ?? 8,
-            band: lens.band ?? 0.2,
-            focus: lens.focus ?? point.orbit?.radius ?? 1,
-            unitsPerMetre: lens.unitsPerMetre ?? this.scan.unitsPerMetre ?? 1,
-            lensMm: lens.lensMm ?? null
-        };
+    // ---- synthetic recapture: how a point is photographed -------------------------------------
+    // Per point, all optional, all authored in Hero Studio (authoring/hero-studio):
+    //   lens    { fNumber, isolation, band, focus, unitsPerMetre, highlights, blades, squeeze, lensMm }
+    //           `tour.lens` is the room's default, a point's own is laid over it, and `lens: false`
+    //           shoots that point all-sharp. `focus` is a depth along the camera's axis at the
+    //           authored framing; left out, it is the pivot's.
+    //   light   { room, pool, soft, lift, warmth }: the room's level away from the pivot, how far the
+    //           pool of light reaches (metres), its edge, the gain inside it, its warmth
+    //   grade   the film look, see NEUTRAL in look.js; only what is not zero
+    //   arrive  { fly, rack, from }: seconds in flight, seconds for the focus to land, and whether it
+    //           comes from 'far', from 'near' or stands 'still'
+    shotFor(point) {
+        if (!point || !looked(point, this.scan)) return null;
+        const pivot = point.orbit?.pivot ?? this.controls.pivot;
+        const base = this.scan.tour.lens, own = point.lens;
+        const lens = own === false || (!own && !base) ? null : { band: 0.2, ...base, ...own };
+        const unitsPerMetre = lens?.unitsPerMetre ?? point.unitsPerMetre ?? this.scan.unitsPerMetre ?? 1;
+        if (lens && lens.focus !== undefined) {
+            // authored as a depth from the authored place; kept as a distance from the pivot, so the
+            // focus stays on the subject when the visitor comes closer
+            const { position: p, target: t } = point.pose, f = t.map((v, k) => v - p[k]), n = Math.hypot(...f);
+            lens.focusShift = lens.focus - pivot.reduce((s, v, k) => s + (v - p[k]) * f[k], 0) / n;
+        }
+        const { rack, from } = { ...ARRIVE, ...point.arrive };
+        return { pivot, unitsPerMetre, lens, light: point.light ?? null, grade: point.grade ?? null, rack, from };
     }
 
-    _focus() {
-        this.viewer.setLens(this.lensFor(this.points[this.active]));
+    _focus(opts) {
+        this.viewer.setShot(this.shotFor(this.points[this.active]), opts);
     }
 
     // the card is the only thing a second click on the point you are already on toggles -- the
@@ -256,7 +298,6 @@ export class TourLayer {
             node.type = 'button';
             node.className = 'tour-node';
             node.dataset.point = String(i);
-            node.setAttribute('aria-expanded', 'false');
             const dot = document.createElement('span');
             dot.className = 'tour-dot';
             const name = document.createElement('span');
@@ -271,6 +312,12 @@ export class TourLayer {
             const body = document.createElement('div');
             body.className = 'tour-card-body';
 
+            if (point.caption) {
+                const caption = document.createElement('p');
+                caption.className = 'tour-card-caption';
+                caption.textContent = point.caption;
+                body.appendChild(caption);
+            }
             if (point.blurb) {
                 const blurb = document.createElement('p');
                 blurb.className = 'tour-card-blurb';
@@ -290,9 +337,29 @@ export class TourLayer {
                 body.appendChild(specs);
             }
 
-            inner.appendChild(body);
-            card.appendChild(inner);
-            li.append(node, card);
+            li.append(node);
+            // a point with nothing written for it has no card to open, rather than an empty one
+            if (body.childElementCount) {
+                inner.appendChild(body);
+                card.appendChild(inner);
+                li.append(card);
+            }
+            return li;
+        }), ...(this.points.length ? this.doors : []).map(({ index, name }) => {
+            const li = document.createElement('li');
+            li.className = 'tour-point tour-door';
+            const node = document.createElement('button');
+            node.type = 'button';
+            node.className = 'tour-node';
+            node.dataset.door = String(index);
+            const dot = document.createElement('span');
+            dot.className = 'tour-dot';
+            const text = document.createElement('span');
+            text.className = 'tour-name';
+            text.textContent = name;
+            node.append(dot, text);
+            node.setAttribute('aria-label', `Go into the ${name.toLowerCase()}`);
+            li.append(node);
             return li;
         }));
     }
@@ -304,7 +371,7 @@ export class TourLayer {
             li.classList.toggle('is-open', isActive && this.open);
             li.classList.toggle('is-seen', i < this.active);
             const node = li.querySelector('.tour-node');
-            node.setAttribute('aria-expanded', String(isActive && this.open));
+            if (li.querySelector('.tour-card')) node.setAttribute('aria-expanded', String(isActive && this.open));
             if (isActive) node.setAttribute('aria-current', 'true');
             else node.removeAttribute('aria-current');
         });
@@ -332,17 +399,18 @@ export class TourLayer {
     // distance. __tourPoint() prints the point you are standing in, radius included.
     exposeHelpers() {
         const fmt = (v) => `[${v.join(', ')}]`;
-        // __lens({ fNumber: 1.4, isolation: 16 }) tries a setting on the point you are on, live;
-        // __lens() prints what it is now, paste-ready for that point's `lens`
+        // __lens({ fNumber: 1.4, isolation: 16 }) tries a setting on the point you are on, live; __lens()
+        // says how the point is being shot now. Hero Studio is where a look is made: this is for a check.
         window.__lens = (patch) => {
             const point = this.points[this.active];
+            if (!point) return null;
             if (patch) {
                 point.lens = { ...(point.lens || {}), ...patch };
-                this._focus();
+                this._focus({ snap: true });
             }
-            const lens = this.lensFor(point);
-            console.log(lens ? `lens: { ${lens.lensMm ? `lensMm: ${lens.lensMm}, ` : ''}fNumber: ${lens.fNumber}, isolation: ${lens.isolation}, band: ${lens.band}, focus: ${lens.focus} }   (framing ~${Math.round(this.viewer.dof.lensMm())} mm, ${this.viewer.dof.state})` : 'lens: false');
-            return lens;
+            const shot = this.shotFor(point);
+            console.log(shot, this.viewer.recapture.state);
+            return shot;
         };
         window.__tourPoint = () => {
             const pose = this.viewer.getPose();

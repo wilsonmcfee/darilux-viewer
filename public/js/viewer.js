@@ -5,7 +5,7 @@
 import * as pc from 'playcanvas';
 import { WalkControls, FLY_SECONDS, easeInOutCubic } from './walk-controls.js';
 import { TourControls } from './tour-controls.js';
-import { DepthOfField } from './dof.js';
+import { Recapture } from './recapture.js';
 
 const SHELL = new pc.Color(0x14 / 255, 0x10 / 255, 0x0c / 255);
 const DEG = Math.PI / 180;
@@ -28,6 +28,9 @@ const LITE_OVERRIDE = params.has('lite') ? true : params.has('full') ? false : n
 const COLOR_UPDATE_DESKTOP = 0.2;
 const COLOR_UPDATE_PHONE = 30;
 const AUTHOR = params.has('author');
+// Pixels drawn while a room is shown through authored looks, which draw it several times a frame. The
+// budget Hero Studio authors at; an ordinary screen's window is under it anyway.
+const RECAPTURE_PIXELS = 2.0e6;
 
 export class Viewer {
     static async create(canvas, surface, options) {
@@ -48,6 +51,8 @@ export class Viewer {
     _visible = true;
     _cancelReady = null;
     _immersive = false;
+    _opening = false;       // a scan is streaming in behind the gate
+    _budget = false;        // the room is drawn at RECAPTURE_PIXELS, for its looks
     _studio = null;
     // The live field of view, when it differs from the studio's own `fov`: a hero
     // whose `pose.fov` tightens or widens the framing sets this, and Reset view
@@ -57,7 +62,6 @@ export class Viewer {
 
     constructor(canvas, surface, device, { stick } = {}) {
         this.surface = surface;
-        device.maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
         this.deviceType = device.deviceType;
 
         const app = new pc.Application(canvas, { graphicsDevice: device });
@@ -112,10 +116,16 @@ export class Viewer {
             camera.setPosition(c.position[0], c.position[1], c.position[2]);
             camera.setEulerAngles(c.pitch, c.yaw, 0);
             // after the camera has moved, so the lens measures depth from where the frame is drawn
-            this.dof.update(dt);
+            if (this._opening) this.recapture.rescan();
+            this.recapture.update(dt, this._active && this._visible);
+            // back to full resolution once the last look has eased away; here and not later, because a
+            // canvas resized after its frame is drawn shows a black one
+            if (this._budget && !this._opening && this.rig === 'walk' && !this.recapture.shot) this.useLooks(false);
         });
-        // the tour's virtual lens (synthetic recapture); closed, and free, until a point opens it
-        this.dof = new DepthOfField(app, camera);
+        // The tour's looks: the lens, light and grade a point is shown through (synthetic recapture).
+        // Nothing is built, and nothing costs anything, until a room that has them is opened.
+        this.recapture = new Recapture(app, camera, canvas);
+        this.recapture.onEngage = () => this._updateRendering();
 
         this._resize = new ResizeObserver(() => this._fit());
         this._resize.observe(surface);
@@ -160,10 +170,19 @@ export class Viewer {
         return true;
     }
 
-    // Open the virtual lens onto a subject, or close it to all-sharp (null). `lens` is a filled-in
-    // block: { fNumber, isolation, band, focus (scene units), unitsPerMetre }. It eases there.
-    setLens(lens, { snap = false } = {}) {
-        this.dof.set(lens, { snap });
+    // The room about to load has authored looks (or no longer does): build what they need while the gate
+    // is still down, and keep the picture inside the pixel budget they are drawn at.
+    useLooks(on) {
+        if (on) this.recapture.prepare();
+        if (this._budget === !!on) return;
+        this._budget = !!on;
+        this._fit();
+    }
+
+    // Open an authored look onto its subject, or ease back to the plain scan (null). See recapture.js.
+    setShot(shot, opts) {
+        if (shot) this.recapture.open(shot, opts);
+        else this.recapture.close(opts);
         this.app.renderNextFrame = true;
     }
 
@@ -296,6 +315,7 @@ export class Viewer {
         for (const rig of Object.values(this.rigs)) rig.setPose(studio.start, studio.bounds ?? null, studio.walk ?? null);
 
         const cancelled = () => this.asset !== asset;
+        this._opening = true;
 
         return new Promise((resolve, reject) => {
             asset.on('progress', (received, length) => {
@@ -317,6 +337,7 @@ export class Viewer {
                 const system = this.app.systems.gsplat;
                 const finish = () => {
                     this._cancelReady?.();
+                    this._opening = false;
                     if (!cancelled()) resolve();
                 };
                 const onReady = (cam, layer, ready, loading) => {
@@ -344,7 +365,8 @@ export class Viewer {
 
     unload() {
         this._cancelReady?.();
-        this.dof.set(null, { snap: true });
+        this.recapture.close({ snap: true });
+        this._opening = false;
         for (const rig of Object.values(this.rigs)) {
             rig.setEnabled(false);
             rig.releaseLock();
@@ -366,6 +388,7 @@ export class Viewer {
         this._resize.disconnect();
         this._intersect.disconnect();
         for (const rig of Object.values(this.rigs)) rig.destroy();
+        this.recapture.destroy();
         this.app.destroy();
     }
 
@@ -373,6 +396,8 @@ export class Viewer {
         const w = this.surface.clientWidth;
         const h = this.surface.clientHeight;
         if (!w || !h) return;
+        const dense = Math.min(window.devicePixelRatio || 1, 2);
+        this.app.graphicsDevice.maxPixelRatio = this._budget ? Math.min(dense, Math.sqrt(RECAPTURE_PIXELS / (w * h))) : dense;
         this.app.resizeCanvas(w, h);
         const cam = this.camera.camera;
         let vfov;
@@ -425,7 +450,9 @@ export class Viewer {
     }
 
     _updateRendering() {
-        this.app.autoRender = this._active && this._visible;
-        if (this.app.autoRender) this.app.renderNextFrame = true;
+        const on = this._active && this._visible;
+        // while a look is open it draws the frames itself, several to each one shown
+        this.app.autoRender = on && !this.recapture?.engaged;
+        if (on) this.app.renderNextFrame = true;
     }
 }

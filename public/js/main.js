@@ -10,7 +10,8 @@
 // the scan: the viewer hands the camera from one rig to the other where it stands.
 
 import { STUDIOS } from './studios.js';
-import { TourLayer } from './tour-mode.js';
+import { TOUR_POINTS } from './tour-points.js';
+import { TourLayer, withAuthored } from './tour-mode.js';
 
 const coarse = matchMedia('(pointer: coarse)').matches;
 // Phones enter rooms full screen: canvas, walk stick and an exit, nothing else.
@@ -45,11 +46,12 @@ const fullscreenBtn = panel.querySelector('[data-action="fullscreen"]');
 const lookHint = panel.querySelector('.look-hint');
 
 const modeSwitch = panel.querySelector('.mode-switch');
-const tour = new TourLayer(panel);
+const tour = new TourLayer(panel, { onRoom: (i) => switchRoom(i) });
 // The tour is composed for the 4:3 desktop window (the poses leave its right third to the rail),
 // so a phone, or a window narrow enough to turn the panel 4:5, walks instead.
 const wideEnough = matchMedia('(min-width: 721px)');
 let mode = 'roam';
+let wish = 'tour';          // what the visitor wants; `mode` is that, where the room has a tour to give
 
 let current = null;
 let bench = null;           // the ?author pose bench, when it is mounted
@@ -60,11 +62,19 @@ let loadToken = 0;
 let roomIndex = 0;
 
 // A studio is one scan unless it lists `rooms`. room() is the scan to load right now: the
-// room's own fields over the studio's, with an id that keeps rooms' assets apart.
+// room's own fields over the studio's, with an id that keeps rooms' assets apart, and its authored
+// tour points (tour-points.js) in place of any tour of its own. Those are filed under the studio's id,
+// with the room's added for any room but the first.
 function room(studio = current) {
-    if (!studio?.rooms) return studio;
+    if (!studio?.rooms) return studio && withAuthored(studio, TOUR_POINTS[studio.id]);
     const r = studio.rooms[roomIndex] ?? studio.rooms[0];
-    return { ...studio, rooms: undefined, ...r, id: `${studio.id}-${r.id}`, roomName: r.name };
+    const id = `${studio.id}-${r.id}`;
+    return withAuthored({ ...studio, rooms: undefined, ...r, id, roomName: r.name }, TOUR_POINTS[r === studio.rooms[0] ? studio.id : id]);
+}
+
+// the studio's rooms other than the one you are in: a vocal booth is one of its studio's points
+function doors(studio = current) {
+    return (studio?.rooms ?? []).map((r, index) => ({ index, name: r.name })).filter((d) => d.index !== roomIndex);
 }
 
 // The record room() reads its per-scan fields OUT of — the studio itself, or the
@@ -126,7 +136,7 @@ function tourAvailable() {
 
 // paints the current mode onto the panel; the CSS does the rest (see css/tour.css)
 function applyMode() {
-    if (mode === 'tour' && !tourAvailable()) mode = 'roam';
+    mode = wish === 'tour' && tourAvailable() ? 'tour' : 'roam';
     panel.dataset.mode = mode;
     panel.dataset.tour = tourAvailable() ? 'yes' : 'no';
     // pointer lock, and the iris and "Click to look around" that come with it, are free roam's:
@@ -154,7 +164,7 @@ function setMode(next) {
         tour.attach(viewer);
         tour.start({ fly: true });
     }
-    mode = next;
+    wish = next;
     applyMode();
     setState(panel.dataset.state);
     if (inside) panel.focus({ preventScroll: true });
@@ -162,9 +172,15 @@ function setMode(next) {
 
 wideEnough.addEventListener('change', () => {
     applyMode();
-    if (panel.dataset.state === 'inside' && mode === 'roam' && viewer?.rig === 'tour') {
+    if (panel.dataset.state !== 'inside' || !viewer) return;
+    if (mode === 'roam' && viewer.rig === 'tour') {
         tour.stop();
         viewer.setRig('walk');
+        setState('inside');
+    } else if (mode === 'tour' && viewer.rig === 'walk') {
+        unlockPointer();
+        hideCard();
+        tour.start({ fly: true });
         setState('inside');
     }
 });
@@ -288,7 +304,7 @@ function switchRoom(i) {
     roomIndex = i;
     renderRooms();
     renderHeroes(room());
-    tour.setScan(room());
+    tour.setScan(room(), doors());
     applyMode();
     bench?.onRoom(room());
     history.replaceState(null, '', hashFor(current));
@@ -315,8 +331,8 @@ function showGate(studio) {
     gate.disabled = false;
     gate.setAttribute('aria-label', `Enter ${studio.name}`);
     // every visit to a room starts on its tour, where it has one
-    tour.setScan(here);
-    mode = 'tour';
+    tour.setScan(here, doors(studio));
+    wish = 'tour';
     setState('gate');
     applyMode();
 }
@@ -411,6 +427,7 @@ async function loadRoom() {
             if (new URLSearchParams(location.search).has('debug')) window.viewer = viewer;
         }
         if (token !== loadToken) return;
+        viewer.useLooks(mode === 'tour' && tour.hasLooks);
         await viewer.load(studio, (fraction, phase) => {
             if (token === loadToken) setProgress(fraction, phase);
         });
