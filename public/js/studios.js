@@ -172,7 +172,8 @@ export const STUDIOS = [
         // chunk of the earlier build, which used the same file names, can't mix with these.
         // Full record: the pipeline's scenes/jftr/studio-e/scene.json.
         src: 'splats/studio-e/combined/lod-meta.json',
-        // phones and WebGL2: the same model reduced to 990K, as one bundled SOG v2. 16.5 MB, SH3.
+        // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
+        // trim, as one bundled SOG v2. 999,878 gaussians, 16.8 MB, SH3.
         srcMobile: 'splats/studio-e/combined/studio-e-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 103
         poster: 'splats/studio-e/combined/poster.webp',
