@@ -40,6 +40,32 @@
 
 export const STUDIOS = [
     {
+        id: 'a',
+        letter: 'A',
+        name: 'Studio A',
+        status: 'Live scan',
+        // Base_nomasks_gen1settings_3M40k (2026-12-21): Spirula, 3M gaussians / 40k steps, trained
+        // on 800 images from clips 010-013 together (the fixed-exposure ones), no shadow masks.
+        // Built with splat-transform 3.10.2, the pipeline's pinned converter (SOG v2 chunks):
+        // thinned to 2.55M to keep the entry download inside the 30-50 MB budget, then
+        // 50 / 25 / 10 % of that:
+        //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
+        // 1,172 stray gaussians outside the room were trimmed, which also takes the window's blue light off
+        // the floor, and 88,530 reflections behind the vocal booth glass were cut, so that window is an
+        // empty portal like Studio B's (both Will's choice). 93.1 MB in 81 files; entering fetches the four
+        // LOD 0 chunks, 47.1 MB. NO srcMobile YET: it waits for the trained 1M run.
+        // Full record: the pipeline's scenes/jftr/studio-a/scene.json.
+        src: 'splats/studio-a/combined/lod-meta.json',
+        // rendered from `start` in the 4:3 window at fov 103
+        poster: 'splats/studio-a/combined/poster.webp',
+        // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
+        // the Apple keyboard on the desk (the solve was 3.6% small); not checked against the
+        // layout drawing. DRAFT start (the lounge, facing the desk); no heroes until they are
+        // picked, and no walk block until the walkable area is.
+        start: { position: [-2.1, 1.55, 0.1], target: [1.6, 1.3, 0.05] },
+        fov: 103
+    },
+    {
         id: 'b',
         letter: 'B',
         name: 'Studio B',
