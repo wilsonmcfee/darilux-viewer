@@ -328,18 +328,21 @@ export const STUDIOS = [
         // to 2.55M, which kept the entry download at 46 MB and measured the same as all 3M
         // against real photos, then 50 / 25 / 10 % of that:
         //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-        // 91.5 MB in 81 files. At the engine's default LOD distances the whole room is inside
+        // 91.3 MB in 81 files. At the engine's default LOD distances the whole room is inside
         // LOD 0, so entering fetches the four LOD 0 chunks. It has its own folder so a cached
         // chunk of the earlier build, which used the same file names, can't mix with these.
         // v2 (2026-12-22): the operator's shadow by the armchair and the right-hand speakers was
         // recoloured, on the desktop and phone files; same frame, trim and splat counts.
+        // v3 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+        // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+        // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
         // Full record: the pipeline's scenes/jftr/studio-e/scene.json.
-        src: 'splats/studio-e/combined-v2/lod-meta.json',
+        src: 'splats/studio-e/combined-v3/lod-meta.json',
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
-        // trim, as one bundled SOG v2. 999,878 gaussians, 16.8 MB, SH3.
-        srcMobile: 'splats/studio-e/combined-v2/studio-e-mobile.sog',
+        // trim, as one bundled SOG v2. 1,004,873 gaussians, 16.8 MB, SH3.
+        srcMobile: 'splats/studio-e/combined-v3/studio-e-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 103
-        poster: 'splats/studio-e/combined-v2/poster.webp',
+        poster: 'splats/studio-e/combined-v3/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale was set by hand in SuperSplat and
         // sits within ~5% of the layout drawing, not yet confirmed, so no walk block yet.
         start: { position: [-2.3, 1.55, 0.04], target: [1.5, 1.4, 0.04] },
