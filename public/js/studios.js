@@ -105,11 +105,13 @@ export const STUDIOS = [
                 // the booth's own clips. Built with splat-transform 3.10.2, the pipeline's pinned converter
                 // (SOG v2 chunks), 4 LODs: 999,928 gaussians, then 50 / 25 / 10 % of that. 39.1 MB in 41 files.
                 // The window is kept: it is a real view into the control room.
-                src: 'splats/studio-a/booth/lod-meta.json',
+                // booth-v2 (2026-12-22): a brown smudge on the panel under the window, seen only from low down on one
+                // side, recoloured in both files. Same gaussians otherwise; the unfixed scan is still in ../booth.
+                src: 'splats/studio-a/booth-v2/lod-meta.json',
                 // phones and WebGL2: its own 600k training on the same images (Mobile_600k24k), same frame and
                 // trim, as one bundled SOG v2. 599,976 gaussians, 11.2 MB, SH3.
-                srcMobile: 'splats/studio-a/booth/mobile.sog',
-                poster: 'splats/studio-a/booth/poster.webp',
+                srcMobile: 'splats/studio-a/booth-v2/mobile.sog',
+                poster: 'splats/studio-a/booth-v2/poster.webp',
                 // Metric, floor at y = 0, default rotation. Scale taken from the connector panel, letter paper and the block courses;
                 // not checked against the layout drawing. Full record: the pipeline's
                 // scenes/jftr/studio-a-booth/scene.json. `start` is where Free roam and phones begin; the
@@ -339,11 +341,13 @@ export const STUDIOS = [
                 // the booth's own clips. Built with splat-transform 3.10.2, the pipeline's pinned converter
                 // (SOG v2 chunks), 4 LODs: 952,033 gaussians, then 50 / 25 / 10 % of that. 38.0 MB in 41 files.
                 // The window held mostly reflections of the booth itself, so it is cut to an empty portal.
-                src: 'splats/studio-b/booth/lod-meta.json',
+                // booth-v2 (2026-12-22): faint dark marks on the panel under the window and in the corner by the door, seen
+                // only from low down on one side, recoloured in both files. Same gaussians otherwise; the unfixed scan is still in ../booth.
+                src: 'splats/studio-b/booth-v2/lod-meta.json',
                 // phones and WebGL2: its own 600k training on the same images (Mobile_600k24k), same frame and
                 // trim, as one bundled SOG v2. 570,342 gaussians, 10.9 MB, SH3.
-                srcMobile: 'splats/studio-b/booth/mobile.sog',
-                poster: 'splats/studio-b/booth/poster.webp',
+                srcMobile: 'splats/studio-b/booth-v2/mobile.sog',
+                poster: 'splats/studio-b/booth-v2/poster.webp',
                 // Metric, floor at y = 0, default rotation. Scale taken from the connector panel and the block courses;
                 // not checked against the layout drawing. Full record: the pipeline's
                 // scenes/jftr/studio-b-booth/scene.json. `start` is where Free roam and phones begin; the
