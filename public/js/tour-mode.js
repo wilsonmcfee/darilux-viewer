@@ -153,13 +153,15 @@ export class TourLayer {
         this.controls.arm(point.orbit, point.pose.fov ?? this.scan.fov ?? 90);
         if (fly) {
             this._ring(0);
-            // the lens stops down for the move and racks onto the subject when the camera lands:
-            // a defocus computed for the last point's subject would smear the whole flight
-            this.viewer.setShot(null);
-            this.viewer.flyTo(point.pose, point.arrive?.fly ?? ARRIVE.fly);
+            // the lens stops down for the move and racks onto the subject when the camera lands: a defocus
+            // computed for the last point's subject would smear the whole flight. The light and the grade
+            // go over to this point's on the way
+            const over = point.arrive?.fly ?? ARRIVE.fly, at = this.controls.subject;
+            this.viewer.flyTo(point.pose, over);
+            this.viewer.setShot(this.shotFor(point), { over, at, to: this.controls.pivot });
         } else {
             this.viewer.jumpTo(point.pose);
-            this._focus();
+            this._focus({ entry: true });
             if (this.playing) this._startDwell();
         }
         this._paint();

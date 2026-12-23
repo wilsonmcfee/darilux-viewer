@@ -272,6 +272,8 @@
 
 .panel .viewer-photo{ pointer-events:none }
 .panel .viewer-photo[hidden]{ display:none }
+/* the room just left, until the gate has closed over it */
+.panel .viewer-still{ pointer-events:none }
 
 .tour-card-caption{
   margin:0 0 7px; font-family:var(--ui); font-size:10px; font-weight:500; line-height:1.4;

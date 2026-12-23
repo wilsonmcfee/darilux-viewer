@@ -3,30 +3,36 @@
 // camera is on (authoring/hero-studio), and it does nothing at all anywhere else.
 //
 // WHAT PLAYS IS WHAT WAS AUTHORED. lens.js and look.js are the files Hero Studio itself runs, and the
-// arrival is timed the way its "Play arrival" times it: the iris is shut for the flight, then opens over
-// `rack` seconds while the focus travels onto the subject, and the light and the grade come up with it. On
-// the way out the iris closes again before the camera has gone far, so no flight is seen through a lens
-// focused on something the camera has left.
+// arrival is timed the way its "Play arrival" times it. A look is two things that travel differently:
+//   - THE FILM, which is the light and the grade. It goes from one point's to the next one's along the
+//     flight, on the camera's own curve, with the pool of light travelling on the pivot. So no view is ever
+//     lit one way and then suddenly another, and the plain scan is not shown between two that are lit.
+//   - THE LENS. The iris closes as the camera leaves, before it has gone far, so no flight is seen through
+//     a lens focused on something left behind; when it lands, the iris opens over `rack` seconds while the
+//     focus travels onto the subject.
 //
-// HOW A FRAME IS MADE. While a look is open this owns the drawing: the engine's own render loop is off, and
+// HOW A FRAME IS MADE. While a look is on this owns the drawing: the engine's own render loop is off, and
 // each frame here is the scan drawn n times, once from each of n points on the lens, averaged and graded
 // onto a second canvas over the first. n is however many the visitor's machine can carry (1 to 7, see
-// _pace), and with the camera at rest the picture develops to SETTLED samples and then costs nothing until
-// something moves. With no look open the second canvas is hidden, the engine draws as it always has, and
-// the lens is skipped for every splat.
+// _pace), or one while the iris is shut, and with the camera at rest the picture develops to SETTLED samples
+// and then costs nothing until something moves. With no look on the second canvas is hidden, the engine draws
+// as it always has, and the lens is skipped for every splat. Everything that tells the two apart goes to
+// nothing with the iris, so the hand-over shows the same picture on both sides.
 //
 // WITHOUT THE SECOND CANVAS (no WebGL2 left for it) the lens still works, as one soft sample drawn straight
 // to the scan's canvas; only the grade is lost.
 
 import { Lens, apertureTan, aperturePoints, mmFromVfov } from './lens.js';
-import { Darkroom, NEUTRAL } from './look.js';
+import { Darkroom, NEUTRAL, mixGrade, mixPart } from './look.js';
 import * as pc from 'playcanvas';
 
 const DEG = Math.PI / 180;
-const CLOSE_SECONDS = 0.45;              // the iris on the way out
+export const CLOSE_SECONDS = 0.45;              // the iris on the way out
+const FADE_SECONDS = 0.8;                // the film, when there is no flight to spread it over
 const SETTLED = 96;                      // samples in a picture nobody is moving
 const DEVELOP_AFTER = 0.16;              // seconds of stillness before it starts to develop
-const FIRST_PRINT = 14;                  // the first handful of samples is lopsided; not shown
+const LET_GO = 0.25;                     // seconds a settled picture takes to give way to a moving one,
+const LET_GO_PIXELS = 3;                 // or this much travel, if that comes sooner
 const MOST = 7;                          // samples in a moving frame, at best
 // The lens is authored in a 4:3 window. Its focal length is read off that shape whatever the window's is,
 // so full screen shows more or less of the same picture and never a different depth of field.
@@ -39,12 +45,17 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const LENS = { fNumber: 2, isolation: 8, band: 0.12, focusShift: 0, lensMm: null, highlights: 0.4, blades: 0, squeeze: 1 };
 const LIGHT = { room: 0.5, pool: 0.9, soft: 0.6, lift: 0.1, warmth: 0.3 };
 
+const FILM = { grade: NEUTRAL, light: null, pivot: null };
+
 export class Recapture {
-    shot = null;                         // the look on the camera now
+    shot = null;                         // whose lens is on the camera now
+    film = null;                         // the light and the grade on it now, or null for the plain scan
     live = 1;                            // lens samples in a moving frame; the governor moves it
     onEngage = null;                     // it has taken over the drawing, or handed it back
 
-    _t = 0;                              // how far open, 0..1, before easing
+    _goal = null;                        // the shot it is showing, or on its way to
+    _fade = null;                        // the film on its way from one look to another
+    _t = 0;                              // how far open the iris is, 0..1, before easing
     _way = 0;                            // +1 opening, -1 closing, 0 at rest
     _still = 0;
     _developed = 0;
@@ -99,39 +110,87 @@ export class Recapture {
         requestAnimationFrame(step);
     }
 
-    // Aim a look at the point the camera has just landed on:
+    // A shot, wherever one is asked for:
     //   { pivot: [x, y, z], unitsPerMetre, lens?, light?, grade?, rack, from }
     // `lens.focusShift` is in scene units, from the pivot's depth: the focus follows the pivot as the
     // visitor comes closer or turns, rather than staying at the distance it was authored from.
-    open(shot, { snap = false } = {}) {
-        if (!shot) return this.close({ snap });
-        this.prepare();
-        this.shot = {
+    _shot(shot) {
+        return {
             pivot: [...shot.pivot], unitsPerMetre: shot.unitsPerMetre || 1,
             lens: shot.lens ? { ...LENS, ...shot.lens } : null,
-            light: shot.light ? { ...LIGHT, ...shot.light } : null,
+            light: shot.light ? { ...LIGHT, ...shot.light, on: 1 } : null,
             grade: { ...NEUTRAL, ...shot.grade },
             rack: shot.rack ?? 1.1, from: shot.from ?? 'far'
         };
-        this._t = snap ? 1 : 0;
-        this._way = snap ? 0 : 1;
+    }
+
+    // Set off for a shot, or for none: the iris closes on the last one, and the film goes over to the new
+    // one's in `over` seconds. `at` is what the camera is turning about as it leaves and `to` what it will
+    // turn about when it gets there, for a move that has no look at one end.
+    travel(shot, { over = FADE_SECONDS, at = null, to = null } = {}) {
+        if (!shot && !this.on) return;
+        this.prepare();
+        const goal = this._goal = shot ? this._shot(shot) : null;
+        this._iris(false);
+        const from = this.film ?? { ...FILM, pivot: at ?? goal.pivot };
+        this._develop(from, goal ?? { ...FILM, pivot: to ?? from.pivot }, over);
         this._engage(true);
         this.touch();
     }
 
-    // Close down to the plain scan. The look eases away about the subject it was opened on.
-    close({ snap = false } = {}) {
-        if (!this.shot) return;
-        if (snap || this._t === 0) return this._finish();
-        this.shot.from = 'still';
-        this._way = -1;
+    // The camera is there. The iris opens onto the subject; the film is on already, unless nobody travelled,
+    // and then it comes up with the iris.
+    //   entry  the first sight of a room: the film is on from the first frame, and the iris opens
+    //   snap   everything at once
+    open(shot, { snap = false, entry = false } = {}) {
+        if (!shot) return this.close({ snap });
+        this.prepare();
+        const goal = this._shot(shot), here = this._goal;
+        this._goal = goal;
+        if (snap || entry) {
+            this._fade = null;
+            this.film = goal;
+        } else if (here && this._fade) this._fade.to = goal;
+        else if (here) this.film = goal;
+        else this._develop(this.film ?? { ...FILM, pivot: goal.pivot }, goal, goal.rack);
+        this.shot = goal;
+        this._t = snap || !goal.lens ? 1 : 0;
+        this._way = this._t ? 0 : 1;
+        this._engage(true);
         this.touch();
     }
 
-    // drawing its own frames; the engine's loop must be off while this is true
-    get engaged() { return !!this.shot && !!this.darkroom; }
+    // Close down to the plain scan, about the subject it was opened on.
+    close({ snap = false } = {}) {
+        if (!this.on) return;
+        if (snap) return this._finish();
+        if (!this._goal) return;                 // on its way already
+        this._goal = null;
+        this._iris(false);
+        const from = this.film ?? { ...FILM, pivot: this.shot.pivot };
+        this._develop(from, { ...FILM, pivot: from.pivot }, FADE_SECONDS);
+        this.touch();
+    }
 
-    get openness() { return ease(this._t); }
+    _iris(open) {
+        if (!this.shot) return;
+        if (!this.shot.lens || this._t === 0) { this.shot = null; this._t = this._way = 0; return; }
+        this.shot.from = 'still';                // it closes where it is focused
+        this._way = open ? 1 : -1;
+    }
+
+    _develop(from, to, seconds) {
+        this._fade = { from, to, t: 0, seconds: Math.max(seconds, 0.01) };
+        this.film = from;
+    }
+
+    // is any of a look on the picture, or about to be?
+    get on() { return !!(this._goal || this.shot || this.film); }
+
+    // drawing its own frames; the engine's loop must be off while this is true
+    get engaged() { return this.on && !!this.darkroom; }
+
+    get openness() { return this.shot ? ease(this._t) : 0; }
 
     // a new scan can bring a new projector, which needs the lens fitted again
     rescan() { this.lens?.rescan(); }
@@ -146,14 +205,30 @@ export class Recapture {
         if (!this.lens) return;
         this._running = running;
         if (this.lens.state === 'pending') this.lens.write();
-        if (!this.shot) return;
+        if (!this.on) return;
         dt = Math.min(dt, 0.1);
 
         if (this._way) {
             this._t = clamp(this._t + this._way * dt / Math.max(this._way > 0 ? this.shot.rack : CLOSE_SECONDS, 0.01), 0, 1);
             if (this._t === 1) this._way = 0;
-            else if (this._t === 0) return this._finish();
+            else if (this._t === 0) { this._way = 0; this.shot = null; }
             this.touch();
+        }
+        const f = this._fade;
+        if (f) {
+            // the camera's own clock and curve, so the light keeps step with the pivot it stands on
+            f.t = Math.min(1, f.t + dt / f.seconds);
+            const k = ease(f.t);
+            this.film = f.t === 1 ? f.to : {
+                pivot: f.from.pivot.map((v, i) => v + (f.to.pivot[i] - v) * k), unitsPerMetre: f.to.unitsPerMetre ?? f.from.unitsPerMetre,
+                grade: mixGrade(f.from.grade, f.to.grade, k), light: mixPart(f.from.light, f.to.light, k)
+            };
+            if (f.t === 1) this._fade = null;
+            this.touch();
+        }
+        if (!this._goal && !this._fade) {
+            this.film = null;                    // plain again; only the iris may still have a little to go
+            if (!this.shot) return this._finish();
         }
         this._look();
         const key = `${this._pos}|${this._fwd}|${this.camera.camera.fov}`;
@@ -172,8 +247,9 @@ export class Recapture {
     }
 
     _finish() {
-        this.shot = null;
-        this._t = this._way = 0;
+        this.shot = this.film = this._goal = this._fade = null;
+        this._t = this._way = this._developed = this._n = 0;     // the next picture may be of another room: nothing of this one is kept
+        if (this.darkroom) this.darkroom.n = this.darkroom.old = 0;
         this._shut();
         this._engage(false);
         // the engine draws the next plain frame in this same tick; the photograph over it goes once it has
@@ -205,9 +281,10 @@ export class Recapture {
     // ---- the lens for one point of the aperture ----------------------------------------------------------
 
     _aim(sample, n) {
-        const L = this.lens, { lens, light, pivot, unitsPerMetre: u, from } = this.shot, open = this.openness;
+        const L = this.lens, lens = this.shot?.lens, open = this.openness;
         const pix = (2 * this._tx) / this._w;
         if (lens) {
+            const { pivot, unitsPerMetre: u, from } = this.shot;
             const nearest = 0.05 * u, end = Math.max(nearest, this._toView(pivot)[2] + lens.focusShift);
             const start = from === 'near' ? end * 0.45 : from === 'far' ? end * 2.4 : end, focus = start + (end - start) * open;
             const wide = 2 * Math.atan(Math.max(this._tx, this._ty) / AUTHORED_ASPECT) / DEG;
@@ -220,14 +297,17 @@ export class Recapture {
             L.params.set([0, 1, 0, 0]);
             L.shift[0] = L.shift[1] = 0;
         }
-        // each sample also sits a fraction of a pixel off the last, which is where the anti-aliasing comes from
-        L.shift[2] = n > 1 ? (((sample.i * 0.7548776662) % 1) - 0.5) * pix : 0;
-        L.shift[3] = n > 1 ? (((sample.i * 0.5698402909) % 1) - 0.5) * pix : 0;
+        // Each sample also sits a fraction of a pixel off the last, which is where the anti-aliasing comes
+        // from. It opens with the iris: a frame of many samples through a shut one is a frame of one.
+        const off = n > 1 ? pix * open : 0;
+        L.shift[2] = (((sample.i * 0.7548776662) % 1) - 0.5) * off;
+        L.shift[3] = (((sample.i * 0.5698402909) % 1) - 0.5) * off;
         L.aux[1] = 0.33 * pix;                  // the renderer draws nothing narrower than this
         L.aux[2] = 0;
-        L.aux[3] = light ? open : 0;
-        if (light) {
-            L.light.set([...pivot, light.pool * u]);
+        const light = this.film?.light;
+        L.aux[3] = light?.on ?? 0;
+        if (L.aux[3]) {
+            L.light.set([...this.film.pivot, light.pool * (this.film.unitsPerMetre ?? 1)]);
             L.pool.set([light.room, light.soft, 1 + light.lift, light.warmth]);
         }
         L.write();
@@ -243,7 +323,7 @@ export class Recapture {
     }
 
     _points(n) {
-        const { blades = 0, squeeze = 1 } = this.shot.lens ?? {}, key = `${n}|${blades}|${squeeze}`;
+        const { blades = 0, squeeze = 1 } = this.shot?.lens ?? {}, key = `${n}|${blades}|${squeeze}`;
         if (!this._sets.has(key)) {
             if (this._sets.size > 24) this._sets.clear();
             this._sets.set(key, aperturePoints(n, { blades, squeeze, turn: 0.3 }).map((p, i) => Object.assign(p, { i })));
@@ -257,7 +337,8 @@ export class Recapture {
     // 30 Hz display is not a slow graphics card. A count that proved too many is not tried again for ten
     // seconds, then twenty, then forty, or the picture would flicker between two qualities all visit long.
     _pace(dt) {
-        if (!this._dirty || !this.darkroom || !this._running) { this._slow = 0; return; }
+        // a frame through a shut iris is a single sample, and says nothing about what several cost
+        if (!this._dirty || !this.darkroom || !this._running || !this.shot?.lens) { this._slow = 0; this._avg = null; return; }
         this._avg = (this._avg ?? dt) * 0.92 + dt * 0.08;
         if ((this._slow = (this._slow ?? 0) + 1) < 24) return;
         const rest = Math.min(this._rest ?? 0, 0.05), now = performance.now(), most = now < (this._capUntil ?? 0) ? this._cap : MOST;
@@ -274,15 +355,14 @@ export class Recapture {
     _expose(sample, n) {
         this._aim(sample, n);
         this.app.render();
-        this.darkroom.add(this.canvas, this.shot.lens?.highlights ?? 0);
+        this.darkroom.add(this.canvas, (this.shot?.lens?.highlights ?? 0) * this.openness);
     }
 
     _print() {
-        const open = this.openness, g = {};
-        for (const key of Object.keys(NEUTRAL)) g[key] = (this.shot.grade[key] ?? 0) * open;
-        const c = this._toView(this.shot.pivot), at = c[2] > 0.01 ? [0.5 + c[0] / c[2] / this._tx / 2, 0.5 + c[1] / c[2] / this._ty / 2] : [0.5, 0.5];
+        const c = this._toView(this.film?.pivot ?? this.shot.pivot), at = c[2] > 0.01 ? [0.5 + c[0] / c[2] / this._tx / 2, 0.5 + c[1] / c[2] / this._ty / 2] : [0.5, 0.5];
         // grain moves at film speed while the picture does, and holds with it
-        this.darkroom.show(g, { centre: at, seed: this._dirty ? Math.floor(performance.now() / 41) % 97 : 0 });
+        this.darkroom.show(this.film?.grade, { centre: at, seed: this._dirty ? Math.floor(performance.now() / 41) % 97 : 0 });
+        this._seen = { fwd: this._fwd, pos: this._pos, tx: this._tx };
         this.photo.hidden = false;
         this._hide = false;
     }
@@ -298,31 +378,48 @@ export class Recapture {
         // a room whose lens could not be fitted still gets its film look, from one plain frame
         const fitted = this.lens.state === 'ready';
         if (this._dirty) {
-            const n = this.shot.lens && fitted ? this.live : 1;
+            const n = this.shot?.lens && this._t > 0 && fitted ? this.live : 1;
+            // a settled picture lets go of the screen as the view starts to move, not in one frame; so does one
+            // of three samples when the governor finds there is time for five
+            if (this._developed || n !== this._n) { dr.hold(); this._left = { ...this._seen, at: performance.now() }; }
+            this._n = n;
+            if (dr.old) dr.old = this._old();
             dr.restart();
             for (const p of this._points(n)) this._expose(p, n);
             this._print();
             this._developed = 0;
-            this._dirty = !!this._way || (!this._ready && this._still < 12);
+            this._dirty = !!this._way || !!this._fade || dr.old > 0 || (!this._ready && this._still < 12);
             return;
         }
         if (!fitted || this._still < DEVELOP_AFTER || this._developed >= SETTLED) return;
         const set = this._points(SETTLED), batch = Math.max(2, this.live);
-        if (!this._developed) dr.restart();
+        // the moving picture stays, and the settled one comes up through it as it gathers samples: the first
+        // handful is lopsided, and by the time it counts for much there are enough
+        if (!this._developed) { dr.hold(); dr.restart(); }
         for (let i = 0; i < batch && this._developed < SETTLED; i++) this._expose(set[this._developed++], SETTLED);
-        if (this._developed >= FIRST_PRINT) this._print();
+        const done = this._developed / SETTLED;
+        dr.old = 1 - done * done * (3 - 2 * done);
+        this._print();
+    }
+
+    // how much of the settled picture is left on a view that has begun to move
+    _old() {
+        const { at, fwd, pos, tx } = this._left, pix = (2 * this._tx) / this._w, u = this.shot?.unitsPerMetre ?? 1;
+        const turned = Math.acos(clamp(dot(fwd, this._fwd), -1, 1)) + Math.abs(tx - this._tx), shifted = Math.hypot(...pos.map((v, i) => v - this._pos[i])) / (2 * u);
+        return Math.max(0, 1 - Math.max((performance.now() - at) / 1000 / LET_GO, (turned + shifted) / pix / LET_GO_PIXELS));
     }
 
     // for the console and for tests
     get state() {
         return {
             lens: this.lens?.state ?? 'not built', film: this.lens ? !!this.darkroom : 'not built', engaged: this.engaged, open: Math.round(this.openness * 100) / 100,
+            light: this.film?.light?.on ?? 0, fading: !!this._fade,
             samples: this._dirty || !this._developed ? this.live : this._developed, developed: this._developed >= SETTLED && !this._dirty
         };
     }
 
     destroy() {
-        this.shot = null;
+        this.shot = this.film = this._goal = this._fade = null;
         this.darkroom?.destroy();
         this.photo?.remove();
     }

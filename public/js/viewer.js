@@ -32,6 +32,8 @@ const AUTHOR = params.has('author');
 // Pixels drawn while a room is shown through authored looks, which draw it several times a frame. The
 // budget Hero Studio authors at; an ordinary screen's window is under it anyway.
 const RECAPTURE_PIXELS = 2.0e6;
+// how long the picture of a room outlives it: the gate's own fade (.gate in css/site.css), and a little over
+const STILL_MS = 750;
 
 export class Viewer {
     static async create(canvas, surface, options) {
@@ -121,7 +123,7 @@ export class Viewer {
             this.recapture.update(dt, this._active && this._visible);
             // back to full resolution once the last look has eased away; here and not later, because a
             // canvas resized after its frame is drawn shows a black one
-            if (this._budget && !this._opening && this.rig === 'walk' && !this.recapture.shot) this.useLooks(false);
+            if (this._budget && !this._opening && this.rig === 'walk' && !this.recapture.on) this.useLooks(false);
         });
         // The tour's looks: the lens, light and grade a point is shown through (synthetic recapture).
         // Nothing is built, and nothing costs anything, until a room that has them is opened.
@@ -180,9 +182,11 @@ export class Viewer {
         this._fit();
     }
 
-    // Open an authored look onto its subject, or ease back to the plain scan (null). See recapture.js.
+    // Set off for a point's look as the camera does (`over`: the seconds the flight takes), open it onto its
+    // subject on arrival, or ease back to the plain scan (null). See recapture.js.
     setShot(shot, opts) {
-        if (shot) this.recapture.open(shot, opts);
+        if (opts?.over) this.recapture.travel(shot, opts);
+        else if (shot) this.recapture.open(shot, opts);
         else this.recapture.close(opts);
         this.app.renderNextFrame = true;
     }
@@ -348,7 +352,9 @@ export class Viewer {
                 const finish = () => {
                     this._cancelReady?.();
                     this._opening = false;
-                    if (!cancelled()) fenced.then(resolve);
+                    if (cancelled()) return;
+                    this._still?.remove();      // a quick load can beat the fade, and this is the last room's
+                    fenced.then(resolve);
                 };
                 const onReady = (cam, layer, ready, loading) => {
                     if (ready && loading === 0) finish();
@@ -374,6 +380,7 @@ export class Viewer {
     }
 
     unload() {
+        this._leaveStill();
         this._cancelReady?.();
         this.recapture.close({ snap: true });
         this._opening = false;
@@ -391,6 +398,24 @@ export class Viewer {
             this.app.assets.remove(asset);
             asset.unload();
         }
+    }
+
+    // The cover takes a moment to come down over a room that is gone at once. The last picture of it stays
+    // underneath for that long, so leaving is a fade and not a cut to black.
+    _leaveStill() {
+        if (!this.entity || this._opening || !this._active || !this._visible) return;
+        const { photo, engaged } = this.recapture, shown = engaged && photo && !photo.hidden ? photo : this.canvas;
+        // a WebGPU canvas only holds its picture in the task that drew it
+        if (shown === this.canvas) this.app.render();
+        const still = document.createElement('canvas');
+        still.className = 'viewer-still';
+        still.setAttribute('aria-hidden', 'true');
+        still.width = shown.width;
+        still.height = shown.height;
+        still.getContext('2d').drawImage(shown, 0, 0);
+        (photo ?? this.canvas).after(still);
+        this._still = still;
+        setTimeout(() => still.remove(), STILL_MS);
     }
 
     destroy() {
