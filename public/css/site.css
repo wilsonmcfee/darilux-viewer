@@ -71,12 +71,13 @@ h1{
 
 /* ---- studio labels ---- */
 .studios{
-  display:grid; grid-template-columns:repeat(3, 1fr); gap:1px;
+  /* fills the row however many studios there are; phones wrap to three per row */
+  display:flex; flex-wrap:wrap; gap:1px;
   background:rgb(var(--ink) / .14); border:1px solid rgb(var(--ink) / .14);
 }
 .studio{
   appearance:none; -webkit-appearance:none; border:0; margin:0; border-radius:0;
-  position:relative; display:grid; gap:.35rem; align-content:start;
+  position:relative; display:grid; gap:.35rem; align-content:start; flex:1 1 6rem; min-width:0;
   padding:1.3rem 1.4rem 1.25rem; background:var(--paper);
   text-align:left; cursor:pointer;
   transition:background-color .2s ease;
