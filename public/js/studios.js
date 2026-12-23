@@ -100,18 +100,21 @@ export const STUDIOS = [
         name: 'Studio B',
         status: 'Live scan',
         // The combined solve of all five clips (run Base_combined_3M40k, 3M gaussians / 40k steps),
-        // as a streamed LOD tree (LOD 0-3, SOG v2, 81 files, 92.4 MB; LOD 0 is 2.55M gaussians),
+        // as a streamed LOD tree (LOD 0-3, SOG v2, 81 files, 92.2 MB; LOD 0 is 2.55M gaussians),
         // built with the pipeline's pinned splat-transform 3.10.2. Trimmed to the previous master's
         // bounds, and the vocal booth window is cut to an empty opening, as it was in that master.
         // It keeps the previous scans' frame, so `start` and `heroes` still hold. That frame is
         // NOT metric (about 1 unit = 2.92 m) and its floor is not at y = 0, which is why there is
         // still no walk block.
-        src: 'splats/studio-b/combined/lod-meta.json',
+        // v2 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+        // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+        // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
+        src: 'splats/studio-b/combined-v2/lod-meta.json',
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame, trim
-        // and window cut, as one bundled SOG v2. 985,829 gaussians, 16.7 MB, SH3.
-        srcMobile: 'splats/studio-b/combined/studio-b-mobile.sog',
+        // and window cut, as one bundled SOG v2. 994,093 gaussians, 16.7 MB, SH3.
+        srcMobile: 'splats/studio-b/combined-v2/studio-b-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 82
-        poster: 'splats/studio-b/combined/poster.webp',
+        poster: 'splats/studio-b/combined-v2/poster.webp',
         // Record: pipeline scripts/commands-studio-b.md, 2026-12-22.
         // Authored in the running viewer with the pose bench (?author), replacing a start
         // picked from offline splat-transform renders that put the camera a hand's width
