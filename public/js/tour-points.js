@@ -238,5 +238,43 @@ export const TOUR_POINTS = {
                 arrive: { fly: 2.1, rack: 1.1, from: "far" }
             }
         ]
+    },
+    "a-booth": {
+        title: "Studio A · Vocal booth",
+        points: [
+            {
+                label: "Vocal booth",
+                pose: { position: [-0.662, 1.454, -1.25], target: [-0.053, 1.258, -0.482], fov: 101 },
+                orbit: { pivot: [0.062, 0.949, -0.302], radius: 1.295, arc: [-14, 5], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2, isolation: 6, band: 0.24, focus: 1.269, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            }
+        ]
+    },
+    "b-booth": {
+        title: "Studio B · Vocal booth",
+        points: [
+            {
+                label: "Vocal booth",
+                pose: { position: [0.616, 1.453, -0.965], target: [0.136, 1.198, -0.126], fov: 103 },
+                orbit: { pivot: [-0.117, 1.133, 0.634], radius: 1.788, arc: [-5, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.4, isolation: 10, band: 0.232, focus: 1.442, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                grade: { contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 1.9, rack: 1.1, from: "far" }
+            }
+        ]
+    },
+    "c-booth": {
+        title: "Studio C · Vocal booth",
+        points: [
+            {
+                label: "Vocal booth",
+                pose: { position: [-0.632, 1.299, -1.071], target: [-0.14, 1.28, -0.2], fov: 103 },
+                orbit: { pivot: [-0.119, 1.132, 0.64], radius: 1.794, arc: [-14, 4], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.4, isolation: 10, band: 0.268, focus: 1.328, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                grade: { contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            }
+        ]
     }
 };
