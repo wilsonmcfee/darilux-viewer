@@ -12,9 +12,9 @@ export { r3 };
 const near = (a, b, e = 0.002) => a.every((v, i) => Math.abs(v - b[i]) < e);
 
 // Studio B is the one room whose scan is not in metres: 1 unit is about 2.92 m (studios.js says so, beside
-// its `src`). The booth in Studio C has no known scale, so its Scan judges one from the height of the room.
+// its `src`). A room named in NO_SCALE has no known scale, so its Scan judges one from its height.
 const UNITS_PER_METRE = { b: 0.342 };
-const NO_SCALE = new Set(['c-booth']);
+const NO_SCALE = new Set();
 
 export const lensDefault = { on: false, fNumber: 2, isolation: 8, band: 0.12, focusShift: 0, highlights: 0.4, blades: 0, squeeze: 1 };
 export const lightDefault = { on: false, room: 0.5, pool: 0.9, soft: 0.6, lift: 0.1, warmth: 0.3 };
@@ -66,7 +66,7 @@ export function roomsFrom(studios, tourStudios) {
             if (!scan.src || st.placeholder) continue;
             const id = st.rooms && scan.id !== st.rooms[0].id ? `${st.id}-${scan.id}` : st.id;
             const twin = tourStudios?.find((s) => s.id === st.id);
-            const tourScan = twin?.rooms ? twin.rooms.find((r) => r.id === scan.id) : twin;
+            const tourScan = twin?.rooms ? twin.rooms.find((r) => r.id === scan.id) : id === st.id ? twin : null;
             out.push({
                 id, key: `studio-${id}`, name: st.rooms && scan.name && id !== st.id ? `${st.name} · ${scan.name}` : st.name, short: id === st.id ? st.letter : `${st.letter} ${scan.name}`,
                 src: scan.src, rotation: scan.rotation, unitsPerMetre: NO_SCALE.has(id) ? null : UNITS_PER_METRE[id] ?? 1, metric: !NO_SCALE.has(id), booth: id !== st.id,
@@ -119,21 +119,33 @@ export function seedPoints(room, scan) {
 
 // Saved points over the live ones: what was authored wins, what is new on the live site is added, and a
 // live view that has changed underneath an authored point is reported instead of silently replaced.
+const filled = (p) => ({
+    ...structuredClone(p),
+    orbit: { ...orbitDefault, ...p.orbit }, arrive: { ...arriveDefault, ...p.arrive },
+    look: { preset: p.look?.preset, lens: { ...lensDefault, ...p.look?.lens }, light: { ...lightDefault, ...p.look?.light }, grade: { ...NEUTRAL, ...p.look?.grade } }
+});
+
 export function mergePoints(saved, seeded) {
     if (!saved?.points?.length) return { points: seeded, changed: [] };
     const changed = [];
     const points = saved.points.map((p) => {
         const s = seeded.find((q) => q.id === p.id);
         if (s && p.livePose && (!near(p.livePose.position, s.pose.position) || !near(p.livePose.target, s.pose.target))) changed.push(p.label);
-        return {
-            ...structuredClone(p),
-            orbit: { ...orbitDefault, ...p.orbit }, arrive: { ...arriveDefault, ...p.arrive },
-            look: { preset: p.look?.preset, lens: { ...lensDefault, ...p.look?.lens }, light: { ...lightDefault, ...p.look?.light }, grade: { ...NEUTRAL, ...p.look?.grade } }
-        };
+        return filled(p);
     });
     const removed = new Set(saved.removed ?? []);
     for (const s of seeded) if (!points.some((p) => p.id === s.id) && !removed.has(s.id)) points.push(s);
     return { points, changed };
+}
+
+// The points that were taken out of a room, whole. One that is only named in `removed` comes back as the live site has it.
+export function binOf(saved, seeded) {
+    const bin = (saved?.bin ?? []).filter((p) => !saved.points?.some((q) => q.id === p.id)).map(filled);
+    for (const id of saved?.removed ?? []) {
+        const s = seeded.find((q) => q.id === id);
+        if (s && !bin.some((p) => p.id === id) && !saved.points?.some((p) => p.id === id)) bin.push({ ...structuredClone(s), place: s.live });
+    }
+    return bin;
 }
 
 // ---- back to studios.js --------------------------------------------------------------------------------

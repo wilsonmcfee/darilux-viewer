@@ -33,7 +33,7 @@ button, input, select { font: inherit; color: inherit; }
   padding: 6px 11px; cursor: pointer; white-space: nowrap;
 }
 .btn:hover { background: #35342f; }
-a.btn { text-decoration: none; }
+a.btn { color: inherit; text-decoration: none; }
 .btn.quiet { background: none; border-color: var(--rule); }
 .btn.quiet:hover { background: var(--raised); }
 .btn.go { background: var(--go); color: #1b1a18; font-weight: 500; }
@@ -49,7 +49,7 @@ a.btn { text-decoration: none; }
 .rooms button:hover { color: var(--text); }
 .rooms button[aria-current="true"] { background: var(--raised); color: var(--text); font-weight: 500; }
 .saved { margin: 0 0 0 auto; color: var(--soft); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.gpu { color: var(--warn); white-space: nowrap; }
+.gpu, .view-state > .edge.edge { color: var(--warn); white-space: nowrap; }
 .saved.is-bad { color: var(--warn); }
 
 /* ---- points ---- */
@@ -70,6 +70,18 @@ a.btn { text-decoration: none; }
 .pt > span:last-child { min-width: 0; }
 .points li input { width: 100%; background: var(--ground); border: 1px solid var(--rule); border-radius: 5px; padding: 7px 8px; }
 .points .btn { margin: 0 2px; }
+.points li.can-rm > .pt { padding-right: 36px; }
+.rm { position: absolute; right: 5px; top: 50%; width: 28px; height: 28px; margin-top: -14px; border: 0; border-radius: 5px; background: none; color: var(--soft); font-size: 18px; line-height: 1; cursor: pointer; opacity: 0; }
+.points li:hover > .rm, .points li.is-on > .rm, .rm:focus-visible { opacity: 1; }
+.rm:hover { background: #45433d; color: var(--text); }
+@media (hover: none) { .rm { opacity: 1; } }
+.bin { margin: 0 2px; color: var(--soft); }
+.bin summary { cursor: pointer; padding: 4px 6px; border-radius: 5px; }
+.bin summary:hover { color: var(--text); }
+.bin ul { list-style: none; margin: 4px 0 0; padding: 0; max-height: 168px; overflow-y: auto; scrollbar-color: #45433d transparent; scrollbar-width: thin; }
+.bin li { display: flex; align-items: center; gap: 8px; padding: 3px 0 3px 6px; }
+.bin li span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bin .btn { padding: 3px 8px; font-size: 12px; color: var(--text); }
 
 /* ---- stage ---- */
 .centre { grid-area: centre; display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); min-width: 0; min-height: 0; padding: 14px 16px 0; }
@@ -170,6 +182,9 @@ input[type="range"]::-moz-range-thumb { width: 13px; height: 13px; border-radius
 
 .toast { position: fixed; left: 50%; bottom: 74px; transform: translate(-50%, 8px); background: var(--text); color: #1b1a18; padding: 8px 14px; border-radius: 6px; opacity: 0; pointer-events: none; transition: opacity .2s, transform .2s; max-width: min(80vw, 60ch); }
 .toast.is-on { opacity: 1; transform: translate(-50%, 0); }
+.toast.has-action { pointer-events: auto; }
+.toast button { margin: -3px -6px -3px 12px; padding: 3px 9px; border: 1px solid rgb(27 26 24 / .35); border-radius: 5px; background: none; font-weight: 500; cursor: pointer; }
+.toast button:hover { background: rgb(27 26 24 / .1); }
 
 /* a narrow window: the points become a strip over the stage */
 @media (max-width: 1120px) {

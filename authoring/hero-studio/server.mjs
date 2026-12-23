@@ -9,6 +9,7 @@
 //      page always shows the scans and studios.js that are on the live site, whatever branch any
 //      worktree is on, and no second copy of ~500 MB of splats has to exist. The commit is resolved
 //      when the page asks for the room list, so one visit never mixes two versions of a room.
+//      The one exception is a vocal booth that is not live yet: booths.mjs serves it from the pipeline.
 //   2. WHAT IS AUTHORED IS A FILE. points/<room>.json, written on every change, so other sessions
 //      and scripts can read it. Each save names the revision it started from; a stale one is refused
 //      rather than overwriting someone else's work, and the previous version is kept in history/.
@@ -23,6 +24,7 @@ import { dirname, extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LIVE_REF, POINTS, REPO, git, liveStudios, mergedFile, resolveRef, savedPoints } from './live.mjs';
 import { tourPoints, tourPointsFile } from './tour-block.js';
+import { addTo, boothFile, withBooths } from './booths.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT) || 5190;
@@ -92,6 +94,14 @@ async function savePoints(room, next) {
     return { code: 200, value: { rev: value.rev, savedAt: value.savedAt } };
 }
 
+// a booth that is not live yet, off the pipeline's disk; false if the path is not one
+async function sendBooth(res, path) {
+    const file = boothFile(path), data = file && await readFile(file).catch(() => null);
+    if (!data) return false;
+    send(res, 200, data, { 'Content-Type': type(path), 'Content-Length': data.length });
+    return true;
+}
+
 const queues = new Map();       // saves of one room run one after another
 const inTurn = (key, fn) => {
     const run = (queues.get(key) ?? Promise.resolve()).then(fn, fn);
@@ -109,7 +119,7 @@ const server = createServer(async (req, res) => {
         const origin = req.headers.origin;
         if (req.method !== 'GET' && req.method !== 'HEAD' && origin && !LOCAL.has(origin.replace(/^https?:\/\//, ''))) return send(res, 403, 'local only');
 
-        const { pathname } = new URL(req.url, 'http://x');
+        const { pathname, searchParams } = new URL(req.url, 'http://x');
         const seg = pathname.split('/').filter(Boolean);
 
         if (seg[0] === 'api' && seg[1] === 'source') {
@@ -147,7 +157,9 @@ const server = createServer(async (req, res) => {
             const p = clean(seg.slice(2).join('/'));
             if (!p) return send(res, 400, 'bad path');
             const data = await git('cat-file', 'blob', `${seg[1]}:public/${p}`).catch(() => null);
-            if (!data) return send(res, 404, 'not in that commit');
+            // ?booths: the room list with the booths that are not live yet, so not immutable
+            if (data && p === 'js/studios.js' && searchParams.has('booths')) return send(res, 200, withBooths(data.toString('utf8')), { 'Content-Type': type(p) });
+            if (!data) return await sendBooth(res, p) || send(res, 404, 'not in that commit');
             return send(res, 200, data, { 'Content-Type': type(p), 'Content-Length': data.length, 'Cache-Control': 'private, max-age=604800, immutable' });
         }
 
@@ -156,11 +168,13 @@ const server = createServer(async (req, res) => {
         const shared = seg[0] !== 'viewer' ? null : seg.length > 1 ? clean(seg.slice(1).join('/')) : 'index.html';
         if (shared && FROM_LIVE.test(shared)) {
             const data = await mergedFile(shared).catch(() => null);
+            if (data && shared === 'js/studios.js') return send(res, 200, withBooths(data.toString('utf8')), { 'Content-Type': type(shared) });
+            if (!data && await sendBooth(res, shared)) return;
             return data ? send(res, 200, data, { 'Content-Type': type(shared), 'Content-Length': data.length }) : send(res, 404, 'not on the live site');
         }
         if (shared === 'js/tour-points.js') {
             const [current, saved, studios] = await Promise.all([readFile(join(REPO, 'public', shared), 'utf8'), savedPoints(), liveStudios()]);
-            return send(res, 200, tourPointsFile(current, tourPoints(saved, studios)), { 'Content-Type': type(shared) });
+            return send(res, 200, tourPointsFile(current, tourPoints(saved, addTo(studios))), { 'Content-Type': type(shared) });
         }
         const p = shared ?? clean(pathname === '/' ? 'index.html' : pathname);
         if (!p) return send(res, 400, 'bad path');

@@ -11,12 +11,18 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { LIVE_REF, REPO, git, liveStudios, resolveRef, savedPoints } from './live.mjs';
 import { tourPoints, tourPointsFile } from './tour-block.js';
+import { notLive } from './booths.mjs';
 
 const args = process.argv.slice(2), check = args.includes('--check'), only = args.filter((a) => !a.startsWith('--')).map((a) => a.replace(/^studio-/, ''));
 const FILE = join(REPO, 'public', 'js', 'tour-points.js');
 const current = await readFile(FILE, 'utf8');
 const { TOUR_POINTS: was } = await import(`data:text/javascript;base64,${Buffer.from(current).toString('base64')}`);
 const [studios, saved, live] = await Promise.all([liveStudios(), savedPoints(), resolveRef(LIVE_REF)]);
+// a booth's points wait for its scan: until that is live they would land on an older scan, or on nothing
+for (const { id, path } of notLive(studios)) if (saved[id]) {
+    delete saved[id];
+    console.log(`studio-${id}: held back, its scan (${path}) is not on the live site yet`);
+}
 const made = tourPoints(saved, studios);
 
 for (const id of only) if (!made[id]) { console.error(`studio-${id}: no saved points`); process.exitCode = 1; }

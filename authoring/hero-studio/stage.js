@@ -10,7 +10,7 @@
 // here is that file's state, field for field, so a view authored here lands there as the same view.
 
 import * as pc from 'playcanvas';
-import { TourControls } from '/viewer/js/tour-controls.js';
+import { TourControls, checkView } from '/viewer/js/tour-controls.js';
 import { Lens, apertureTan, aperturePoints, mmFromVfov } from './lens.js';
 import { Darkroom, NEUTRAL } from './look.js';
 
@@ -46,6 +46,7 @@ export class Stage {
     fov = 90;
     upm = 1;                             // scene units in a metre
     span = [0, 2.6];                     // floor and ceiling, for the line
+    room = null;                         // the room's measured edges (room-bounds.js), or null if it has none
     look = null;                         // the point's { lens, light, grade }
     showLook = false;                    // step 2: through the lens. Step 1 shows the scan as it is
     showLine = true;
@@ -441,12 +442,22 @@ export class Stage {
         this.stopPreview();
         const rig = new TourControls(document.createElement('div'));
         rig.setPose({ position: from.position, target: from.target });
+        rig.setRoom(this.room);
         rig.arm({ radius: this.s.radius }, from.fov);
         rig.jumpTo(from);
         rig.arm(orbit, pose.fov);
         rig.flyTo(pose, arrive.fly);
         this.preview = { rig, fov0: from.fov, fov1: pose.fov, fly: arrive.fly, rack: arrive.rack, from: arrive.from, t: 0, open: 0, onEnd };
         this.touch();
+    }
+
+    // What a visitor will really be given at the view on screen, or null while the room has no measured edges.
+    // checkView() stands the tour's own rig there and reads its limits; whether a full turn fits is added here.
+    limits(orbit) {
+        if (!this.room) return null;
+        const view = checkView(this.room, this.pose, { ...orbit, pivot: this.s.pivot }), least = Math.min(0, view.clearance) - 1e-3;
+        const turned = (d) => Stage.place({ ...this.s, yaw: this.s.yaw + d }).position;
+        return { ...view, round: orbit.mode !== 'spin' || [360, -360].every((d) => this.room.reach(d, turned, least, 180) === d) };
     }
 
     stopPreview() {

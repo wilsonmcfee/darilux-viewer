@@ -8,8 +8,9 @@
 import { Stage, mmOf } from './stage.js';
 import { Scan } from './scan.js';
 import { apertureTan } from './lens.js';
-import { PRESETS, lookFrom, roomsFrom, seedPoints, mergePoints, tourBlock, orbitDefault, arriveDefault, r3 } from './points.js';
+import { PRESETS, lookFrom, roomsFrom, seedPoints, mergePoints, binOf, tourBlock, orbitDefault, arriveDefault, r3 } from './points.js';
 import { geometry } from './tour-block.js';
+import { loadBounds } from '/viewer/js/room-bounds.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => {
@@ -20,18 +21,23 @@ const el = (tag, props = {}, ...kids) => {
 const DEG = Math.PI / 180;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
-const S = { rooms: [], room: null, scan: null, points: [], i: 0, step: 'pivot', rev: 0, removed: [], tries: new Map(), source: null };
+// removed: ids of points that were taken out, so a live one does not come back by itself on the next visit
+// bin:     those points whole, with their old place in the list, so any of them can be put back later
+const S = { rooms: [], room: null, scan: null, points: [], i: 0, step: 'pivot', rev: 0, removed: [], bin: [], tries: new Map(), source: null };
+const line = { pivot: true, look: false };       // is the red line drawn, on each step
 let stage = null, seeds = [], loadToken = 0;
 const point = () => S.points[S.i];
 
 // ---- small things ----------------------------------------------------------------------------------------
 
 let toastTimer = 0;
-function toast(text) {
-    $('toast').textContent = text;
+function toast(text, action = null) {
+    const off = () => $('toast').classList.remove('is-on', 'has-action');
+    $('toast').replaceChildren(text, ...(action ? [el('button', { type: 'button', textContent: action.label, onclick: () => { off(); action.run(); } })] : []));
     $('toast').classList.add('is-on');
+    $('toast').classList.toggle('has-action', !!action);
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => $('toast').classList.remove('is-on'), 3200);
+    toastTimer = setTimeout(off, action ? 8000 : 3200);
 }
 const metres = (units, dp = 2) => `${S.room.metric ? '' : 'about '}${(units / S.room.unitsPerMetre).toFixed(dp)} m`;
 
@@ -39,7 +45,7 @@ const metres = (units, dp = 2) => `${S.room.metric ? '' : 'about '}${(units / S.
 
 const past = [], future = [];
 let before = null, saveTimer = 0, lastPush = 0;
-const snapshot = () => JSON.stringify({ points: S.points, removed: S.removed });
+const snapshot = () => JSON.stringify({ points: S.points, removed: S.removed, bin: S.bin });
 
 function changed() {
     const now = performance.now();
@@ -56,11 +62,14 @@ function travel(from, to) {
     to.push(snapshot());
     const back = JSON.parse(from.pop());
     before = JSON.stringify(back);
-    const id = point()?.id;
+    // a point this brings back is the one to look at, with any view that was being tried on it
+    const id = point()?.id, came = back.points.findIndex((p) => !S.points.some((q) => q.id === p.id)), kept = back.points.findIndex((p) => p.id === id);
     S.points = back.points;
     S.removed = back.removed;
-    S.i = Math.max(0, S.points.findIndex((p) => p.id === id));
-    S.tries.delete(point().id);
+    S.bin = back.bin;
+    S.i = came >= 0 ? came : kept >= 0 ? kept : Math.min(S.i, S.points.length - 1);
+    if (came < 0) S.tries.delete(point().id);
+    lastPush = 0;
     scheduleSave();
     renderPoints();
     show({ glide: 0.35 });
@@ -83,7 +92,7 @@ function save() {
     clearTimeout(saveTimer);
     saveTimer = 0;
     const room = S.room, body = {
-        room: room.key, unitsPerMetre: room.unitsPerMetre, scanCommit: S.source.live, scan: room.src, rev: S.rev, removed: S.removed,
+        room: room.key, unitsPerMetre: room.unitsPerMetre, scanCommit: S.source.live, scan: room.src, rev: S.rev, removed: S.removed, bin: S.bin,
         points: S.points.map((p) => ({ ...p, livePose: seeds.find((s) => s.id === p.id)?.pose, derived: geometry(p) }))
     };
     saving = saving.then(async () => {
@@ -124,6 +133,7 @@ function restoreDraft() {
     const id = point()?.id;
     S.points = mergePoints(d, structuredClone(seeds)).points;
     S.removed = d.removed ?? [];
+    S.bin = d.bin ?? [];
     S.i = Math.max(0, S.points.findIndex((p) => p.id === id));
     S.tries.clear();
     lastPush = 0;
@@ -145,7 +155,13 @@ function cover(title, note = '') {
 async function openRoom(room) {
     const token = ++loadToken;
     if (saveTimer && S.room) { clearTimeout(saveTimer); if ($('saved').textContent === 'Saving') save(); }
-    S.room = room; S.points = []; S.tries.clear(); S.scan = null;
+    // every room opens on its line, whatever step the last one was left on
+    stage.stopPreview();
+    setStep('pivot');
+    showLine(true);
+    $('bin').hidden = true;
+    $('toast').classList.remove('is-on', 'has-action');         // its Undo belongs to the room it was said in
+    S.room = room; S.bin = []; S.points = []; S.tries.clear(); S.scan = null; stage.room = null;
     past.length = future.length = 0; before = null;
     history.replaceState(null, '', `#${room.id}`);
     renderRooms();
@@ -156,19 +172,21 @@ async function openRoom(room) {
     bar.style.width = '6%';
     try {
         const src = `git/${S.source.live}/${room.src}`;
-        const [fresh, scan, saved] = await Promise.all([
+        const [fresh, scan, saved, edges] = await Promise.all([
             stage.load({ ...room, src }, (f) => { if (token === loadToken) bar.style.width = `${6 + f * 40}%`; }),
             Scan.load(src, room).then((s) => { if (token === loadToken) bar.style.width = '80%'; return s; }),
-            fetch(`api/points/${room.key}`).then((r) => r.json())
+            fetch(`api/points/${room.key}`).then((r) => r.json()),
+            loadBounds(room, '/viewer/bounds/')
         ]);
         if (token !== loadToken || !fresh) return;
         S.scan = scan;
+        stage.room = edges;
         room.unitsPerMetre = stage.upm = scan.unitsPerMetre;
         room.metric ||= scan.unitsPerMetre === 1;
         $('add').hidden = room.booth;
         seeds = seedPoints(room, scan);
         const { points, changed: moved } = mergePoints(saved, structuredClone(seeds));
-        S.points = points; S.removed = saved?.removed ?? []; S.rev = saved?.rev ?? 0;
+        S.points = points; S.removed = saved?.removed ?? []; S.bin = binOf(saved, seeds); S.rev = saved?.rev ?? 0;
         before = snapshot();
         stage.span = [scan.floor, scan.ceiling];
         planBase = scan.plan(900);
@@ -197,35 +215,94 @@ function renderRooms() {
 
 // ---- the points ------------------------------------------------------------------------------------------
 
+function pointRow(p, i) {
+    const look = PRESETS.find((q) => q.id === p.look.preset)?.name ?? 'Own look';
+    const b = el('button', { type: 'button', className: `pt${p.pivot.set ? ' is-set' : ''}` },
+        el('span', { className: 'mark', title: p.pivot.set ? 'Pivot set' : 'Pivot is only a suggestion' }),
+        el('span', {}, el('span', { className: 'name', textContent: p.label }),
+            el('span', { className: 'sub', textContent: S.tries.has(p.id) && i !== S.i ? 'View not kept' : `${p.pivot.set ? 'Pivot set' : 'Suggested pivot'}${p.look.preset === 'scan' ? '' : `, ${look}`}` })));
+    b.onclick = () => select(i);
+    b.ondblclick = () => rename(i);
+    b.title = 'Double-click to rename';
+    // a room keeps at least one point, so the last one has no way out
+    const x = S.points.length < 2 ? null : el('button', { type: 'button', className: 'rm', textContent: '\u00d7', title: 'Remove this point (Delete)', onclick: () => removePoint(p.id) });
+    x?.setAttribute('aria-label', `Remove ${p.label}`);
+    return el('li', { className: `${i === S.i ? 'is-on' : ''}${x ? ' can-rm' : ''}` }, b, x);
+}
+
 function renderPoints() {
-    $('points').replaceChildren(...S.points.map((p, i) => {
-        const look = PRESETS.find((q) => q.id === p.look.preset)?.name ?? 'Own look';
-        const b = el('button', { type: 'button', className: `pt${p.pivot.set ? ' is-set' : ''}` },
-            el('span', { className: 'mark', title: p.pivot.set ? 'Pivot set' : 'Pivot is only a suggestion' }),
-            el('span', {}, el('span', { className: 'name', textContent: p.label }),
-                el('span', { className: 'sub', textContent: S.tries.has(p.id) && i !== S.i ? 'View not kept' : `${p.pivot.set ? 'Pivot set' : 'Suggested pivot'}${p.look.preset === 'scan' ? '' : `, ${look}`}` })));
-        b.onclick = () => select(i);
-        b.ondblclick = () => rename(i);
-        b.title = 'Double-click to rename';
-        return el('li', { className: i === S.i ? 'is-on' : '' }, b);
-    }));
+    $('points').replaceChildren(...S.points.map(pointRow));
     $('points').children[S.i]?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    $('bin').hidden = !S.bin.length;
+    $('bin-title').textContent = `Removed (${S.bin.length})`;
+    $('bin-list').replaceChildren(...S.bin.map((p) => {
+        const b = el('button', { type: 'button', className: 'btn quiet', textContent: 'Put back', onclick: () => putBack(p.id) });
+        b.setAttribute('aria-label', `Put back ${p.label}`);
+        return el('li', {}, el('span', { textContent: p.label, title: p.label }), b);
+    }));
+}
+
+// ---- taking a point out, and putting it back ---------------------------------------------------------------
+// Nothing is thrown away: the point goes to the bin in the same file, with its pivot, swing and look. Its
+// `place` counts every point the room has, removed ones too, so they can come back in any order.
+
+function wholeOrder() {
+    const ids = S.points.map((p) => p.id);
+    for (const p of [...S.bin].sort((a, b) => a.place - b.place)) ids.splice(p.place ?? ids.length, 0, p.id);
+    return ids;
+}
+
+function removePoint(id) {
+    const i = S.points.findIndex((p) => p.id === id);
+    if (i < 0) return;
+    if (S.points.length < 2) return toast('A room keeps at least one point');
+    stage.stopPreview();
+    remember();
+    const p = S.points[i], here = i === S.i, place = wholeOrder().indexOf(id);
+    S.points.splice(i, 1);
+    S.bin = [...S.bin, { ...structuredClone(p), place }];
+    S.removed = [...new Set([...S.removed, id])];
+    if (i < S.i || S.i >= S.points.length) S.i--;
+    lastPush = 0;                       // its own step in Ctrl + Z, whatever was being dragged just before
+    changed();
+    lastPush = 0;
+    renderPoints();
+    if (here) show({ glide: 0.8 });
+    toast(`${p.label} removed`, { label: 'Undo', run: () => putBack(id) });
+}
+
+function putBack(id) {
+    const { place, ...p } = S.bin.find((q) => q.id === id) ?? {};
+    if (!p.id || S.points.some((q) => q.id === id)) return;
+    stage.stopPreview();
+    remember();
+    const order = wholeOrder(), at = order.indexOf(id);
+    S.bin = S.bin.filter((q) => q.id !== id);
+    S.removed = S.removed.filter((q) => q !== id);
+    S.i = S.points.filter((q) => order.indexOf(q.id) < at).length;
+    S.points.splice(S.i, 0, p);
+    lastPush = 0;
+    changed();
+    lastPush = 0;
+    renderPoints();
+    show({ glide: 0.8 });
 }
 
 function rename(i) {
-    const input = el('input', { value: S.points[i].label, maxLength: 60 });
+    const p = S.points[i], input = el('input', { value: p.label, maxLength: 60 }), row = $('points').children[i];
     input.setAttribute('aria-label', 'Name of this point');
     let done = false;
     const finish = (keep) => {
         if (done) return;
         done = true;
         const v = input.value.trim();
-        if (keep && v && v !== S.points[i].label) { S.points[i].label = v; changed(); }
-        renderPoints();
+        if (keep && v && v !== p.label) { p.label = v; changed(); }
+        // only its own row: the click that ended the naming may be on its way to another one
+        if (row.isConnected) row.replaceWith(pointRow(p, S.points.indexOf(p)));
     };
     input.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') finish(true); if (e.key === 'Escape') finish(false); };
     input.onblur = () => finish(true);
-    $('points').children[i].replaceChildren(input);
+    row.replaceChildren(input);
     input.select();
 }
 
@@ -399,7 +476,7 @@ function buildPivot() {
             arcNote, el('div', { className: 'btns' }, fit)),
         group('Keys', el('dl', { className: 'keys' }, ...[
             ['Drag', 'Turn about the line'], ['Shift + drag', 'Slide the picture'], ['Wheel', 'Nearer, further'], ['Arrows', 'Move the line 1 cm (Shift: 10 cm)'],
-            ['W A S D, Q E', 'Walk, sink, rise'], ['Enter / Esc', 'Keep the view / go back'], ['Ctrl + Z', 'Undo'], ['1 to 9', 'Go to a point']
+            ['W A S D, Q E', 'Walk, sink, rise'], ['Enter / Esc', 'Keep the view / go back'], ['Ctrl + Z', 'Undo'], ['1 to 9', 'Go to a point'], ['Delete', 'Remove the point'], ['L', 'Show or hide the line']
         ].flatMap(([a, b]) => [el('dt', { textContent: a }), el('dd', { textContent: b })])))
     );
 
@@ -458,7 +535,10 @@ function pick(ray, [px, py]) {
     moveLine(ray.origin.map((v, k) => v + ray.dir[k] * d), true);
 }
 
-// what is in the way as the camera swings: [offset, clear] every two degrees
+// what a visitor gets of this point's swing, from the view on screen; null while the room has no measured edges
+const allowed = (orbit = point().orbit) => stage.limits(orbit);
+
+// what is in the way as the camera swings, judged from the scan alone: [offset, clear] every two degrees
 function swing(from, to) {
     const s = stage.s, out = [];
     for (let a = from; a <= to + 0.01; a += 2) {
@@ -469,6 +549,13 @@ function swing(from, to) {
 }
 
 function fitArc() {
+    const room = allowed({ ...point().orbit, mode: 'sway', arc: [-24, 24] });
+    if (room) {
+        // whole degrees, rounded towards the view
+        point().orbit.arc = [Math.ceil(room.arc[0]) || 0, Math.floor(room.arc[1]) || 0];
+        changed();
+        return toast(`Swing set to ${-point().orbit.arc[0] || 0}° left and ${point().orbit.arc[1]}° right`);
+    }
     const all = swing(-24, 24), mid = all.findIndex(([a]) => a === 0);
     if (!all[mid][1]) return toast('The camera is touching something where it stands. Move it first.');
     let lo = mid, hi = mid;
@@ -517,7 +604,9 @@ function drawPlan() {
         c.restore();
     }
     // the swing: where the camera travels, and where it would meet something
-    const arc = point().orbit.arc, steps = S.scan ? swing(Math.min(arc[0], 0), Math.max(arc[1], 0)) : [];
+    const arc = point().orbit.arc, room = allowed(), from = Math.min(arc[0], 0), to = Math.max(arc[1], 0), steps = [];
+    if (room) for (let a = from; a <= to + 0.01; a += 1) steps.push([a, a >= room.arc[0] - 0.01 && a <= room.arc[1] + 0.01]);
+    else if (S.scan) steps.push(...swing(from, to));
     c.lineWidth = 4;
     for (const [a, ok] of steps) {
         const yw = (stage.s.yaw + a) * DEG, q = Math.atan2(Math.cos(yw), Math.sin(yw));
@@ -525,11 +614,14 @@ function drawPlan() {
         c.strokeStyle = ok ? 'rgba(233,229,221,.85)' : '#e0a84e';
         c.stroke();
     }
-    const bad = steps.filter(([, ok]) => !ok).map(([a]) => a);
-    arcNote.className = `arc-note hint ${bad.length ? 'is-bad' : 'is-good'}`;
-    arcNote.textContent = !bad.length ? 'The camera swings freely the whole way.'
+    const bad = steps.filter(([, ok]) => !ok).map(([a]) => a), spin = point().orbit.mode === 'spin';
+    arcNote.className = `arc-note hint ${bad.length || (room && !room.round) ? 'is-bad' : 'is-good'}`;
+    if (room) arcNote.textContent = spin ? (room.round ? 'The camera can turn all the way round here.' : 'The room is in the way of a full turn, so the camera turns back where it meets the edge.')
+        : !bad.length ? 'Visitors get the whole swing.'
+            : `The room stops it sooner: visitors get ${Math.round(-room.arc[0]) || 0}° to the left and ${Math.round(room.arc[1])}° to the right.`;
+    else arcNote.textContent = `${!bad.length ? 'The camera swings freely the whole way.'
         : bad.includes(0) ? 'The camera is touching something where it stands.'
-            : `The camera meets something ${bad.filter((a) => a < 0).length ? `${-Math.max(...bad.filter((a) => a < 0))}° to the left` : ''}${bad.some((a) => a < 0) && bad.some((a) => a > 0) ? ' and ' : ''}${bad.some((a) => a > 0) ? `${Math.min(...bad.filter((a) => a > 0))}° to the right` : ''}.`;
+            : `The camera meets something ${bad.filter((a) => a < 0).length ? `${-Math.max(...bad.filter((a) => a < 0))}° to the left` : ''}${bad.some((a) => a < 0) && bad.some((a) => a > 0) ? ' and ' : ''}${bad.some((a) => a > 0) ? `${Math.min(...bad.filter((a) => a > 0))}° to the right` : ''}.`} This scan's edges have not been measured yet, so this is an estimate and nothing holds visitors inside.`;
 
     c.setLineDash([7, 5]); c.lineWidth = 2; c.strokeStyle = 'rgba(255,59,42,.9)';
     c.beginPath(); c.moveTo(...e); c.lineTo(...p); c.stroke(); c.setLineDash([]);
@@ -655,17 +747,19 @@ function buildLook() {
 function play() {
     const p = point();
     if (stage.preview) return stage.stopPreview();
+    const was = S.step;
     setStep('look');
     const pose = stage.pose;
     let from;
     if (S.points.length > 1) from = S.points[S.i > 0 ? S.i - 1 : S.points.length - 1].pose;
     else {
         // a booth has nowhere else to come from, so it is come to round the line, from the end of its swing
-        const e = Stage.place({ ...stage.s, yaw: stage.s.yaw + (p.orbit.arc[0] || -10) }), y = e.yaw * DEG, q = e.pitch * DEG;
+        const e = Stage.place({ ...stage.s, yaw: stage.s.yaw + ((allowed()?.arc ?? p.orbit.arc)[0] || -10) }), y = e.yaw * DEG, q = e.pitch * DEG;
         from = { position: e.position, target: [e.position[0] - Math.sin(y) * Math.cos(q), e.position[1] + Math.sin(q), e.position[2] - Math.cos(y) * Math.cos(q)], fov: pose.fov };
     }
     $('play').textContent = 'Stop';
-    stage.play({ from, pose, orbit: { ...p.orbit, pivot: p.pivot.at }, arrive: p.arrive }, () => { $('play').textContent = 'Play arrival'; later(); });
+    stage.play({ from, pose, orbit: { ...p.orbit, pivot: p.pivot.at }, arrive: p.arrive }, () => { $('play').textContent = 'Play arrival'; if (S.step === 'look') setStep(was); later(); });
+    refresh();                          // the line and its tag are put away for the flight
 }
 
 // ---- keeping the page true -------------------------------------------------------------------------------
@@ -678,7 +772,13 @@ function setStep(step) {
         $(`pane-${k}`).hidden = k !== step;
     }
     stage.showLook = step === 'look';
-    stage.showLine = step === 'pivot';
+    showLine(line[step]);
+}
+
+// On the first step the line is what you are working on. On the second it would stand in the photograph, so it
+// is off unless it is asked for.
+function showLine(on) {
+    line[S.step] = stage.showLine = $('line').checked = on;
     stage.touch();
     refresh();
 }
@@ -722,8 +822,11 @@ function refresh() {
     $('view-text').textContent = moved ? 'Trying a different view' : 'Saved view';
     $('view-state').classList.toggle('is-moved', moved);
     $('keep').hidden = $('back').hidden = !moved;
+    const out = stage.room ? -stage.room.distanceAt(...stage.eye.position) : 0;
+    $('edge').hidden = out < 0.005;
+    $('edge').textContent = `${out < 1 ? `${Math.round(out * 100)} cm` : `${out.toFixed(1)} m`} past the room's edge`;
     for (const paint of live) paint();
-    if (S.step === 'pivot') { tag(readings()); drawPlan(); } else tag();
+    if (S.step === 'pivot') { tag(readings()); drawPlan(); } else tag(stage.showLine ? readings() : undefined);
 }
 
 // Splat training has first call on the graphics card. When something else is working it hard, photographs
@@ -745,8 +848,9 @@ function layout() {
 }
 
 async function savePhoto() {
-    const p = point();
+    const p = point(), was = S.step, lined = line.look;
     setStep('look');
+    if (lined) showLine(false);         // the line is for working by, not for the picture
     const name = `${S.room.key}-${p.label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'point'}.webp`;
     $('photo-save').disabled = true;
     try {
@@ -757,6 +861,9 @@ async function savePhoto() {
         toast(`Saved photos/${name}`);
     } catch { toast('The photo could not be saved. Is the local server still running?'); }
     $('photo-save').disabled = false;
+    line.look = lined;
+    if (lined && S.step === 'look') showLine(true);
+    if (point() === p) setStep(was);
 }
 
 function wire() {
@@ -775,10 +882,13 @@ function wire() {
     $('tab-look').onclick = () => setStep('look');
     $('play').onclick = play;
     $('photo-save').onclick = savePhoto;
+    $('line').onchange = () => showLine($('line').checked);
     $('rail').onchange = () => { $('rail-guide').hidden = !$('rail').checked; };
     $('add').onclick = () => {
+        let n = S.points.length + 1;
+        while ([...S.points, ...S.bin].some((q) => q.label === `Point ${n}`)) n++;
         const v = stage.pose, p = {
-            id: `new-${Date.now().toString(36)}`, label: `Point ${S.points.length + 1}`, pose: { position: v.position.map(r3), target: v.target.map(r3), fov: r3(v.fov) },
+            id: `new-${Date.now().toString(36)}`, label: `Point ${n}`, pose: { position: v.position.map(r3), target: v.target.map(r3), fov: r3(v.fov) },
             pivot: { at: stage.s.pivot.map(r3), set: false }, orbit: structuredClone(orbitDefault), arrive: { ...arriveDefault }, look: structuredClone(point().look)
         };
         S.tries.delete(point().id);
@@ -814,11 +924,16 @@ function wire() {
         const n = e.code.match(/^(?:Digit|Numpad)([1-9])$/);
         if (n) select(Number(n[1]) - 1);
         else if (e.code === 'KeyC') compare(true);
+        else if (e.code === 'KeyL' && !e.repeat) showLine(!stage.showLine);
+        else if (e.code === 'Delete' && !e.repeat && !e.target.closest?.('.panel, .bar, .top, .bin')) {
+            const row = e.target.closest?.('#points li');
+            removePoint((row ? S.points[[...$('points').children].indexOf(row)] : point()).id);
+        }
         else if (e.code === 'Escape') stage.preview ? stage.stopPreview() : isMoved() && goBack();
         else if (e.code === 'Enter' && !e.target.closest?.('button')) keepView();
     });
     addEventListener('keyup', (e) => { if (e.code === 'KeyC') compare(false); });
-    addEventListener('beforeunload', () => { if ($('saved').textContent === 'Saving') keepDraft(S.room, { rev: S.rev, removed: S.removed, points: S.points }); });
+    addEventListener('beforeunload', () => { if ($('saved').textContent === 'Saving') keepDraft(S.room, { rev: S.rev, removed: S.removed, bin: S.bin, points: S.points }); });
     new ResizeObserver(layout).observe($('frame'));
 }
 
@@ -826,7 +941,7 @@ function wire() {
     try {
         S.source = await (await fetch('api/source')).json();
         const [{ STUDIOS }, tour] = await Promise.all([
-            import(`./git/${S.source.live}/js/studios.js`),
+            import(`./git/${S.source.live}/js/studios.js?booths`),
             S.source.tour ? import(`./git/${S.source.tour}/js/studios.js`).catch(() => null) : null
         ]);
         S.rooms = roomsFrom(STUDIOS, tour?.STUDIOS);
