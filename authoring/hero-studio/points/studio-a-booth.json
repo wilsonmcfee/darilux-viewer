@@ -1,0 +1,106 @@
+{
+  "room": "studio-a-booth",
+  "unitsPerMetre": 1,
+  "scanCommit": "665a4b503b23a8df82375fc33a5e3bd80898cb0f",
+  "scan": "splats/studio-a/booth/lod-meta.json",
+  "rev": 10,
+  "removed": [],
+  "bin": [],
+  "points": [
+    {
+      "id": "live-0",
+      "live": 0,
+      "label": "Vocal booth",
+      "pose": {
+        "position": [
+          -0.662,
+          1.454,
+          -1.25
+        ],
+        "target": [
+          -0.053,
+          1.258,
+          -0.482
+        ],
+        "fov": 101
+      },
+      "pivot": {
+        "at": [
+          0.062,
+          0.949,
+          -0.302
+        ],
+        "set": true
+      },
+      "orbit": {
+        "mode": "sway",
+        "arc": [
+          -14,
+          14
+        ],
+        "speed": 3.5
+      },
+      "arrive": {
+        "fly": 2.1,
+        "rack": 1.1,
+        "from": "far"
+      },
+      "look": {
+        "preset": "own",
+        "lens": {
+          "on": true,
+          "fNumber": 2,
+          "isolation": 6,
+          "band": 0.24,
+          "focusShift": 0,
+          "highlights": 0.4,
+          "blades": 0,
+          "squeeze": 1
+        },
+        "light": {
+          "on": false,
+          "room": 0.5,
+          "pool": 0.9,
+          "soft": 0.6,
+          "lift": 0.1,
+          "warmth": 0.3
+        },
+        "grade": {
+          "exposure": 0,
+          "contrast": 0,
+          "warmth": 0,
+          "tint": 0,
+          "saturation": 0,
+          "shadows": 0,
+          "fade": 0,
+          "shoulder": 0,
+          "split": 0,
+          "glow": 0,
+          "halation": 0,
+          "vignette": 0,
+          "grain": 0,
+          "fringe": 0,
+          "sharpen": 0
+        }
+      },
+      "livePose": {
+        "position": [
+          -0.8,
+          1.6,
+          -1.2
+        ],
+        "target": [
+          0.8,
+          1.05,
+          0.9
+        ],
+        "fov": 103
+      },
+      "derived": {
+        "radius": 1.295,
+        "focusDepth": 1.269
+      }
+    }
+  ],
+  "savedAt": "2026-12-23T02:30:35.964Z"
+}
