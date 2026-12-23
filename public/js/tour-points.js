@@ -6,4 +6,237 @@
 // rather than editing here. What the fields mean is written beside the code that reads them: `orbit` in
 // studios.js, `lens`, `light`, `grade` and `arrive` at shotFor() in tour-mode.js.
 
-export const TOUR_POINTS = {};
+export const TOUR_POINTS = {
+    "a": {
+        title: "Studio A · Tour",
+        points: [
+            {
+                label: "Room",
+                pose: { position: [-1.551, 1.522, -0.078], target: [-0.555, 1.434, -0.058], fov: 103 },
+                orbit: { pivot: [0.714, 1.162, -0.065], radius: 2.293, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.4, isolation: 10, band: 0.272, focus: 2.878, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                grade: { contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "PMC mains",
+                hero: "PMC mains",
+                pose: { position: [1.223, 1.54, 0.805], target: [2.205, 1.517, 0.991], fov: 104 },
+                orbit: { pivot: [1.975, 1.47, 0.926], radius: 0.765, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 1.2, isolation: 8, band: 0.12, focus: 0.833, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Outboard",
+                hero: "Outboard",
+                pose: { position: [0.131, 1.034, 1.099], target: [0.959, 0.66, 0.68], fov: 82 },
+                orbit: { pivot: [0.568, 0.791, 0.868], radius: 0.551, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.4, isolation: 8, band: 0.34, focus: 0.579, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Lounge",
+                hero: "Lounge",
+                pose: { position: [-0.008, 1.594, -0.884], target: [-0.88, 1.452, -0.415], fov: 78.5 },
+                orbit: { pivot: [-2.252, 1.151, 0.338], radius: 2.593, arc: [-24, 24], speed: 3.5, mode: "sway" },
+                lens: false,
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            }
+        ]
+    },
+    "b": {
+        title: "Studio B · Tour",
+        points: [
+            {
+                label: "Room",
+                pose: { position: [-0.478, 0.252, 0.492], target: [0.142, 0.255, -0.292], fov: 82 },
+                orbit: { pivot: [-0.132, 0.093, -0.001], radius: 0.623, arc: [-18, 18], speed: 2.6, mode: "sway" },
+                lens: false,
+                grade: { contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Boston Upright",
+                hero: "Boston Upright",
+                pose: { position: [0.279, 0.259, 0.175], target: [0.044, -0.024, 1.105], fov: 89 },
+                orbit: { pivot: [0.17, 0.152, 0.6], radius: 0.452, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2, isolation: 7, band: 0.12, focus: 0.389, unitsPerMetre: 0.342, highlights: 0.4, blades: 0, squeeze: 1 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Hazelrigg",
+                hero: "Hazelrigg",
+                pose: { position: [0.388, 0.101, 0.337], target: [1.088, -0.517, -0.019], fov: 89 },
+                orbit: { pivot: [0.498, 0.003, 0.277], radius: 0.159, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.4, isolation: 10, band: 0.23, focus: 0.147, unitsPerMetre: 0.342, highlights: 0.4, blades: 0, squeeze: 1 },
+                grade: { exposure: -0.25, contrast: 0.17, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Outboard",
+                hero: "Outboard",
+                pose: { position: [0.402, 0.213, 0.195], target: [1.062, -0.242, -0.402], fov: 82 },
+                orbit: { pivot: [0.514, 0.114, 0.077], radius: 0.19, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.4, isolation: 10, band: 0.275, focus: 0.176, unitsPerMetre: 0.342, highlights: 0.4, blades: 0, squeeze: 1 },
+                grade: { exposure: -0.1, contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "PMC monitors",
+                hero: "PMC monitors",
+                pose: { position: [0.648, 0.344, -0.017], target: [1.626, 0.402, -0.219], fov: 82 },
+                orbit: { pivot: [0.95, 0.356, -0.071], radius: 0.307, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.4, isolation: 10, band: 0.078, focus: 0.313, unitsPerMetre: 0.342, highlights: 0.4, blades: 0, squeeze: 1 },
+                grade: { contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Wurli",
+                hero: "Wurli",
+                pose: { position: [-0.377, 0.196, -0.221], target: [-0.161, -0.128, -1.142], fov: 93 },
+                orbit: { pivot: [-0.312, 0.089, -0.569], radius: 0.37, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.4, isolation: 10, band: 0.145, focus: 0.372, unitsPerMetre: 0.342, highlights: 0.4, blades: 0, squeeze: 1 },
+                grade: { contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Lounge",
+                hero: "Lounge",
+                pose: { position: [0.042, 0.27, 0.323], target: [-0.863, -0.027, 0.018], fov: 93 },
+                orbit: { pivot: [-0.627, 0.016, 0.107], radius: 0.747, arc: [-16, 16], speed: 2.8, mode: "sway" },
+                lens: false,
+                grade: { contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            }
+        ]
+    },
+    "c": {
+        title: "Studio C · Tour",
+        points: [
+            {
+                label: "Room",
+                pose: { position: [-1.305, 1.564, 0.044], target: [-0.329, 1.348, 0.008], fov: 103 },
+                orbit: { pivot: [1.106, 1.291, 0.02], radius: 2.427, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.4, isolation: 10, band: 0.241, focus: 2.443, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                grade: { contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Monitors",
+                hero: "Monitors",
+                pose: { position: [-0.716, 1.71, 0], target: [0.266, 1.521, 0.001], fov: 68 },
+                orbit: { pivot: [1.295, 1.309, 0.025], radius: 2.051, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 1.5, isolation: 10, band: 0.228, focus: 2.089, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                grade: { contrast: 0.1, saturation: 0.05, shoulder: 0.35, glow: 0.06, vignette: 0.28, sharpen: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Outboard",
+                hero: "Outboard",
+                pose: { position: [0.052, 1.279, 0.071], target: [0.75, 0.918, 0.69], fov: 49.5 },
+                orbit: { pivot: [0.845, 0.761, 0.767], radius: 1.175, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2.1, isolation: 5, band: 0.12, focus: 1.051, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Instruments",
+                hero: "Patchbay",
+                pose: { position: [-0.673, 0.868, -0.71], target: [0.149, 0.707, -1.257], fov: 87.5 },
+                orbit: { pivot: [0.203, 0.74, -1.324], radius: 1.077, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 1.5, isolation: 3.5, band: 0, focus: 1.086, unitsPerMetre: 1, highlights: 0.44, blades: 0, squeeze: 1 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Lounge",
+                hero: "Lounge",
+                pose: { position: [0.093, 1.323, -1.124], target: [-0.634, 1.15, -0.46], fov: 83.5 },
+                orbit: { pivot: [-1.581, 0.541, 0.554], radius: 2.496, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: false,
+                light: { room: 0.41, pool: 1, soft: 0.6, lift: 0.2, warmth: 0.3 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            }
+        ]
+    },
+    "d": {
+        title: "Studio D · Tour",
+        points: [
+            {
+                label: "Room",
+                pose: { position: [-1.769, 1.614, 0.755], target: [-0.885, 1.147, 0.77], fov: 100 },
+                orbit: { pivot: [0.005, 1.115, 0.726], radius: 1.843, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2, isolation: 10, band: 0.31, focus: 1.718, unitsPerMetre: 1, highlights: 0.6, blades: 0, squeeze: 1 },
+                light: { room: 0.24, pool: 1.106, soft: 0.32, lift: 0.12, warmth: 0.25 },
+                grade: { contrast: 0.12, shadows: 0.12, shoulder: 0.5, split: 0.2, glow: 0.08, halation: 0.05, vignette: 0.45, grain: 0.12, sharpen: 0.28 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Monitors",
+                hero: "Monitors",
+                pose: { position: [-0.2, 1.313, 1.494], target: [0.795, 1.221, 1.521], fov: 90 },
+                orbit: { pivot: [0.358, 1.269, 1.417], radius: 0.565, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2, isolation: 10, band: 0.331, focus: 0.475, unitsPerMetre: 1, highlights: 0.6, blades: 0, squeeze: 1 },
+                light: { room: 0.24, pool: 0.776, soft: 0.32, lift: 0.12, warmth: 0.25 },
+                grade: { contrast: 0.12, shadows: 0.12, shoulder: 0.5, split: 0.2, glow: 0.08, halation: 0.05, vignette: 0.45, grain: 0.12, sharpen: 0.28 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Outboard",
+                hero: "Outboard",
+                pose: { position: [-0.928, 0.987, 1.902], target: [-0.231, 0.352, 1.57], fov: 74 },
+                orbit: { pivot: [-0.389, 0.52, 1.605], radius: 0.773, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2, isolation: 10, band: 0.191, focus: 0.777, unitsPerMetre: 1, highlights: 0.6, blades: 0, squeeze: 1 },
+                light: { room: 0.24, pool: 0.464, soft: 0.32, lift: 0.12, warmth: 0.25 },
+                grade: { contrast: 0.12, shadows: 0.12, shoulder: 0.5, split: 0.2, glow: 0.08, halation: 0.05, vignette: 0.45, grain: 0.12, sharpen: 0.28 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Patchbay",
+                hero: "Patchbay",
+                pose: { position: [-1.025, 0.661, -0.149], target: [-0.091, 0.373, -0.36], fov: 74 },
+                orbit: { pivot: [-0.114, 0.472, -0.457], radius: 0.98, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2, isolation: 10, band: 0.203, focus: 1.03, unitsPerMetre: 1, highlights: 0.6, blades: 0, squeeze: 1 },
+                light: { room: 0.24, pool: 0.588, soft: 0.32, lift: 0.12, warmth: 0.25 },
+                grade: { contrast: 0.12, shadows: 0.12, shoulder: 0.5, split: 0.2, glow: 0.08, halation: 0.05, vignette: 0.45, grain: 0.12, sharpen: 0.28 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Lounge",
+                hero: "Lounge",
+                pose: { position: [-1.508, 1.05, 1.639], target: [-2.111, 0.819, 0.876], fov: 100 },
+                orbit: { pivot: [-3.005, 0.347, 0.269], radius: 2.148, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 2, isolation: 10, band: 0.29, focus: 1.867, unitsPerMetre: 1, highlights: 0.6, blades: 0, squeeze: 1 },
+                light: { room: 0.24, pool: 1.289, soft: 0.32, lift: 0.12, warmth: 0.25 },
+                grade: { contrast: 0.12, shadows: 0.12, shoulder: 0.5, split: 0.2, glow: 0.08, halation: 0.05, vignette: 0.45, grain: 0.12, sharpen: 0.28 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            }
+        ]
+    },
+    "e": {
+        title: "Studio E · Tour",
+        points: [
+            {
+                label: "Room",
+                pose: { position: [-1.288, 1.337, 0.028], target: [-0.309, 1.132, 0.044], fov: 103 },
+                orbit: { pivot: [0.543, 1.414, 0.043], radius: 1.833, arc: [-18, 18], speed: 2.6, mode: "sway" },
+                lens: false,
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Dolby Atmos Monitors",
+                hero: "Dolby Atmos Monitors",
+                pose: { position: [0.11, 1.235, -0.016], target: [1.085, 1.015, 0.01], fov: 106 },
+                orbit: { pivot: [1.233, 1.213, 0.053], radius: 1.125, arc: [-14, 14], speed: 3.5, mode: "sway" },
+                lens: { fNumber: 1.9, isolation: 8, band: 0.12, focus: 1.102, unitsPerMetre: 1, highlights: 0.4, blades: 0, squeeze: 1 },
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            },
+            {
+                label: "Lounge",
+                hero: 2,
+                pose: { position: [-0.13, 1.306, 0.648], target: [-1.041, 1.121, 0.28], fov: 103 },
+                orbit: { pivot: [-1.339, 1.08, 0.033], radius: 1.375, arc: [-16, 16], speed: 2.8, mode: "sway" },
+                lens: false,
+                arrive: { fly: 2.1, rack: 1.1, from: "far" }
+            }
+        ]
+    }
+};
