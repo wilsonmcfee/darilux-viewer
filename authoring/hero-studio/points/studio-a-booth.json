@@ -3,7 +3,7 @@
   "unitsPerMetre": 1,
   "scanCommit": "665a4b503b23a8df82375fc33a5e3bd80898cb0f",
   "scan": "splats/studio-a/booth/lod-meta.json",
-  "rev": 10,
+  "rev": 11,
   "removed": [],
   "bin": [],
   "points": [
@@ -36,7 +36,7 @@
         "mode": "sway",
         "arc": [
           -14,
-          14
+          5
         ],
         "speed": 3.5
       },
@@ -102,5 +102,5 @@
       }
     }
   ],
-  "savedAt": "2026-12-23T02:30:35.964Z"
+  "savedAt": "2026-12-23T02:44:59.986Z"
 }
