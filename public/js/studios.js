@@ -52,15 +52,18 @@ export const STUDIOS = [
         //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
         // 1,172 stray gaussians outside the room were trimmed, which also takes the window's blue light off
         // the floor, and 88,530 reflections behind the vocal booth glass were cut, so that window is an
-        // empty portal like Studio B's (both Will's choice). 93.1 MB in 81 files; entering fetches the four
+        // empty portal like Studio B's (both Will's choice). 93.2 MB in 81 files; entering fetches the four
         // LOD 0 chunks, 47.1 MB.
+        // v2 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+        // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+        // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
         // Full record: the pipeline's scenes/jftr/studio-a/scene.json.
-        src: 'splats/studio-a/combined/lod-meta.json',
+        src: 'splats/studio-a/combined-v2/lod-meta.json',
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame, trim
-        // and window cut, as one bundled SOG v2. 977,066 gaussians, 16.8 MB, SH3.
-        srcMobile: 'splats/studio-a/combined/studio-a-mobile.sog',
+        // and window cut, as one bundled SOG v2. 985,443 gaussians, 16.8 MB, SH3.
+        srcMobile: 'splats/studio-a/combined-v2/studio-a-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 103
-        poster: 'splats/studio-a/combined/poster.webp',
+        poster: 'splats/studio-a/combined-v2/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
         // the Apple keyboard on the desk (the solve was 3.6% small); not checked against the
         // layout drawing. Start picked by Will (the lounge, facing the desk). No walk block until the
