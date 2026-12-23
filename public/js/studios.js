@@ -261,17 +261,20 @@ export const STUDIOS = [
         // (SOG v2 chunks): thinned to 2.55M to keep the entry download inside the 30-50 MB budget, then
         // 50 / 25 / 10 % of that:
         //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-        // 299 stray gaussians outside the room were trimmed. 92.3 MB in 81 files.
+        // 299 stray gaussians outside the room were trimmed. 92.0 MB in 81 files.
         // v2: the operator's shadow, stored under the floor by the rug's back left corner and seen
         // only from the back of the room, recoloured to the wood on both files. It has its own folder
         // so a cached chunk of the first build, which used the same file names, can't mix in.
+        // v3 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+        // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+        // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
         // Full record: the pipeline's scenes/jftr/studio-d/scene.json.
-        src: 'splats/studio-d/combined-v2/lod-meta.json',
+        src: 'splats/studio-d/combined-v3/lod-meta.json',
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
-        // trim, as one bundled SOG v2. 999,722 gaussians, 17.0 MB, SH3.
-        srcMobile: 'splats/studio-d/combined-v2/studio-d-mobile.sog',
+        // trim, as one bundled SOG v2. 1,002,991 gaussians, 16.9 MB, SH3.
+        srcMobile: 'splats/studio-d/combined-v3/studio-d-mobile.sog',
         // rendered from `start` in the 4:3 window at fov 100
-        poster: 'splats/studio-d/combined-v2/poster.webp',
+        poster: 'splats/studio-d/combined-v3/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
         // the Apple keyboard (the solve was 2.397x small); not checked against the layout drawing.
         // No walk block until the walkable area is checked. PROPOSED start and heroes, for Will.
