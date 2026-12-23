@@ -11,8 +11,8 @@ const SCENES = process.env.SCENES_DIR || 'C:/dev/darilux/pipeline/scenes/jftr';
 // `start` is the view proposed in each scene.json; its fov there is vertical (87), and here it is across the
 // wider side of the 4:3 window, as in studios.js.
 export const BOOTHS = [
-    { studio: 'a', path: 'splats/studio-a/booth', start: { position: [-0.8, 1.6, -1.2], target: [0.8, 1.05, 0.9] }, fov: 103 },
-    { studio: 'b', path: 'splats/studio-b/booth', start: { position: [0.55, 1.55, -1.2], target: [-0.25, 1.05, 1] }, fov: 103 },
+    { studio: 'a', path: 'splats/studio-a/booth-v2', start: { position: [-0.8, 1.6, -1.2], target: [0.8, 1.05, 0.9] }, fov: 103 },
+    { studio: 'b', path: 'splats/studio-b/booth-v2', start: { position: [0.55, 1.55, -1.2], target: [-0.25, 1.05, 1] }, fov: 103 },
     { studio: 'c', path: 'splats/studio-c/booth-v3', start: { position: [0.55, 1.55, -1.2], target: [-0.25, 1.05, 1] }, fov: 103 }
 ].map((b) => ({ ...b, id: `${b.studio}-booth`, web: join(SCENES, `studio-${b.studio}-booth`, 'web') }));
 
