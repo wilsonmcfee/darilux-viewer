@@ -106,7 +106,7 @@ export const STUDIOS = [
                 // (SOG v2 chunks), 4 LODs: 999,928 gaussians, then 50 / 25 / 10 % of that. 39.1 MB in 41 files.
                 // The window is kept: it is a real view into the control room.
                 // booth-v2 (2026-12-22): a brown smudge on the panel under the window, seen only from low down on one
-                // side, recoloured in both files. Same gaussians otherwise; the unfixed scan is still in ../booth.
+                // side, recoloured in both files. Same gaussians otherwise.
                 src: 'splats/studio-a/booth-v2/lod-meta.json',
                 // phones and WebGL2: its own 600k training on the same images (Mobile_600k24k), same frame and
                 // trim, as one bundled SOG v2. 599,976 gaussians, 11.2 MB, SH3.
@@ -342,7 +342,7 @@ export const STUDIOS = [
                 // (SOG v2 chunks), 4 LODs: 952,033 gaussians, then 50 / 25 / 10 % of that. 38.0 MB in 41 files.
                 // The window held mostly reflections of the booth itself, so it is cut to an empty portal.
                 // booth-v2 (2026-12-22): faint dark marks on the panel under the window and in the corner by the door, seen
-                // only from low down on one side, recoloured in both files. Same gaussians otherwise; the unfixed scan is still in ../booth.
+                // only from low down on one side, recoloured in both files. Same gaussians otherwise.
                 src: 'splats/studio-b/booth-v2/lod-meta.json',
                 // phones and WebGL2: its own 600k training on the same images (Mobile_600k24k), same frame and
                 // trim, as one bundled SOG v2. 570,342 gaussians, 10.9 MB, SH3.
