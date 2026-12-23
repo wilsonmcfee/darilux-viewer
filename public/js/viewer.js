@@ -4,7 +4,7 @@
 
 import * as pc from 'playcanvas';
 import { WalkControls, FLY_SECONDS, easeInOutCubic } from './walk-controls.js';
-import { TourControls } from './tour-controls.js';
+import { TourControls, carried } from './tour-controls.js';
 import { loadBounds } from './room-bounds.js';
 import { Recapture } from './recapture.js';
 
@@ -207,8 +207,12 @@ export class Viewer {
     // to change one number is not free, and nothing else about the fit has moved.
     _advanceFov(dt) {
         const f = this._fovTween;
+        // the same longest step the camera takes, or a slow frame would leave the two out of step
+        dt = Math.min(dt, 0.1);
         f.t = Math.min(1, f.t + dt / f.seconds);
-        f.live = f.from + (f.to - f.from) * easeInOutCubic(f.t);
+        const was = f.live, k = easeInOutCubic(f.t);
+        f.live = f.from + (f.to - f.from) * k + carried(f.speed, f.t * f.seconds, k);
+        f.now = dt > 0 ? (f.live - was) / dt : f.now;
         if (!this._immersive) {
             const cam = this.camera.camera;
             cam.fov = f.live;
@@ -291,12 +295,13 @@ export class Viewer {
             this.app.renderNextFrame = true;
             return;
         }
-        const from = this.fov;
+        // cut short on its way somewhere else, it sets off from where it had got to, at the speed it had
+        const from = this._fovTween?.live ?? this.fov, speed = this._fovTween?.now ?? 0;
         const target = to ?? this.studioFov;
         this._fov = to;
-        this._fovTween = Math.abs(target - from) < 0.01
+        this._fovTween = Math.abs(target - from) < 0.01 && Math.abs(speed) < 0.01
             ? null
-            : { from, to: target, t: 0, seconds, live: from };
+            : { from, to: target, t: 0, seconds, live: from, speed, now: speed };
         if (!this._fovTween) this._fit();
     }
 

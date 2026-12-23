@@ -108,7 +108,29 @@ export class RoomBounds {
             if (w > bestWorst) { best = pts; bestWorst = w; }
             if (w >= floor) break;
         }
-        return best.map((p, i) => p.map((v, a) => v - path[i][a]));
+        return this._smooth(path, best.map((p, i) => p.map((v, a) => v - path[i][a])), Math.min(floor, bestWorst));
+    }
+
+    // The band ends pressed against whatever it was pushed off, with a corner wherever it leaves it, and a
+    // camera flown round a corner jolts. Round them off as far as the room allows: the most smoothing that
+    // keeps the way no worse than `floor`, both ends still exactly where they were.
+    _smooth(path, offsets, floor) {
+        const n = offsets.length - 1;
+        const clear = (o) => path.every((p, i) => this.distanceAt(p[0] + o[i][0], p[1] + o[i][1], p[2] + o[i][2]) >= floor);
+        let now = offsets.map((o) => [...o]), kept = offsets;
+        for (let pass = 1; pass <= 160; pass++) {
+            now = now.map((o, i) => (i && i < n ? o.map((v, a) => (now[i - 1][a] + 2 * v + now[i + 1][a]) / 4) : o));
+            // a pass that cuts in a little is lifted back out and the next one evens that
+            if (pass % 8 === 0) {
+                if (clear(now)) { kept = now.map((o) => [...o]); continue; }
+                for (let i = 1; i < n; i++) {
+                    const p = path[i].map((v, a) => v + now[i][a]);
+                    this._pushIn(p, 0.03);
+                    now[i] = p.map((v, a) => v - path[i][a]);
+                }
+            }
+        }
+        return kept;
     }
 
     // An elastic band: every pass evens the points out, then lifts the ones that are outside back in.
@@ -169,7 +191,12 @@ export function offsetAt(offsets, k, out = [0, 0, 0]) {
     if (!offsets) { out[0] = out[1] = out[2] = 0; return out; }
     const f = Math.max(0, Math.min(1, k)) * (offsets.length - 1);
     const i = Math.min(Math.floor(f), offsets.length - 2), t = f - i;
-    for (let a = 0; a < 3; a++) out[a] = offsets[i][a] + (offsets[i + 1][a] - offsets[i][a]) * t;
+    // a curve through the points, not a line between them: the camera's speed has no step at each one
+    const p = offsets[Math.max(i - 1, 0)], q = offsets[i], r = offsets[i + 1], s = offsets[Math.min(i + 2, offsets.length - 1)];
+    for (let a = 0; a < 3; a++) {
+        const m = (r[a] - p[a]) / 2, n = (s[a] - q[a]) / 2, d = r[a] - q[a];
+        out[a] = q[a] + t * (m + t * (3 * d - 2 * m - n + t * (m + n - 2 * d)));
+    }
     return out;
 }
 

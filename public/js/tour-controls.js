@@ -44,10 +44,35 @@ const DRAG_DEG_PER_PX = 0.13;
 const WHEEL_GAIN = 0.0009;      // wheel delta -> fraction of the radius
 const ZOOM_BLEND = 7;           // how fast the radius eases onto where the wheel sent it
 
+// Nothing here starts, stops or turns round at full speed. A move that takes over from another -- the
+// idle sway, a drag, a flight cut short by a second click -- begins at the speed the first one had and
+// lets it run out. Seconds, each the time constant of an exponential.
+const CARRY = 0.22;             // what a flight inherits
+const SWAY_BLEND = 0.5;         // the sway coming up to speed, and round its turning points
+const COAST = 0.16;             // the view after a drag lets go
+const COAST_MOST = 60;          // degrees a second
+
+// How far a speed inherited at the start of a flight has carried it, `t` seconds in and a fraction `k` of
+// the way along. The fraction left takes it back out again, so the flight still lands exactly where it should.
+export const carried = (speed, t, k) => speed * CARRY * (1 - Math.exp(-t / CARRY)) * (1 - k);
+
 export const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 const shortestAngle = (from, to) => ((((to - from) % 360) + 540) % 360) - 180;
 const FLIGHT_SAMPLES = 72;      // points a flight's path is checked at before it starts
+const WAY_SAMPLES = 240;        // moments its length is measured at
+
+// `way[i]` is how much of a flight is behind the eye at moment i. Read it at time fraction t, and backwards.
+const coveredAt = (way, t) => {
+    const f = clamp(t, 0, 1) * WAY_SAMPLES, i = Math.min(Math.floor(f), WAY_SAMPLES - 1);
+    return way[i] + (way[i + 1] - way[i]) * (f - i);
+};
+const whenAt = (way, s) => {
+    let i = 0;
+    while (i < WAY_SAMPLES - 1 && way[i + 1] < s) i++;
+    const d = way[i + 1] - way[i];
+    return clamp((i + (d > 1e-12 ? clamp((s - way[i]) / d, 0, 1) : 1)) / WAY_SAMPLES, 0, 1);
+};
 
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -113,6 +138,15 @@ function stateFromPose(pose, orbit = {}, fovDeg = 90, defaultAim = 0) {
     };
 }
 
+// `s` moved on by its numbers' speeds, each run through `f`
+const NUMBERS = ['radius', 'yaw', 'pitch', 'aimYaw', 'aimPitch'];
+function drift(s, speed, f) {
+    if (!speed) return s;
+    s.pivot = s.pivot.map((v, i) => v + f(speed.pivot[i]));
+    for (const key of NUMBERS) s[key] += f(speed[key]);
+    return s;
+}
+
 // where the eye stands for an orbit state
 function eyeOf(s, yaw = s.yaw, pitch = s.pitch, radius = s.radius) {
     const y = yaw * DEG, p = pitch * DEG;
@@ -172,11 +206,13 @@ export class TourControls {
     _lock = null;           // the live arc, once a flight has landed
     _armed = null;          // the orbit options the next flight lands into
     _drag = null;
+    _glide = null;          // what is left of a drag's speed after it let go
     _idle = 0;
     _wantRadius = null;
     _room = null;           // RoomBounds: the air the camera may occupy; null for no limit
-    _bend = null;           // offsets that carry the flight in progress round whatever is in its way
-    _off = [0, 0, 0];
+    _off = [0, 0, 0];       // what carries the flight in progress round whatever is in its way
+    _speed = null;          // how fast each number of the state is changing, per second
+    _offSpeed = [0, 0, 0];  // and how fast the bend is
 
     constructor(surface) {
         this.surface = surface;
@@ -217,7 +253,6 @@ export class TourControls {
     // point may already be framed: its arc is measured again.
     setRoom(room) {
         this._room = room ?? null;
-        this._bend = null;
         if (this._lock) {
             Object.assign(this._s, cloneState(this._lock.landing));
             this._fence();
@@ -246,32 +281,58 @@ export class TourControls {
         const goal = this._state(pose);
         const from = cloneState(this._s);
         const yawDelta = shortestAngle(this._s.yaw, goal.yaw);
-        this._bend = null;
+        const f = { from, goal, yawDelta, speed: this._speed, t: 0, seconds: Math.max(seconds, 0.001), gap: null, bend: null };
         if (this._room) {
             // The arc is chosen for how it looks, and knows nothing of what stands in the room. Walk it
             // through first, from where the eye really is, and bend it round anything in the way.
-            // (a camera held off its arc, by a wall or a flight cut short, hands that gap back early on)
-            const start = eyeOf(from), gap = start.map((v, a) => this.position[a] - v);
-            const lead = Array.from({ length: FLIGHT_SAMPLES + 1 }, (_, i) => {
-                const t = Math.max(0, 1 - (2 * i) / FLIGHT_SAMPLES), e = t * t * (3 - 2 * t);
-                return gap.map((v) => v * e);
-            });
-            const bend = this._room.bend(lead.map((o, i) =>
-                eyeOf(between(from, goal, yawDelta, i / FLIGHT_SAMPLES)).map((v, a) => v + o[a])));
-            if (bend || Math.hypot(...gap) > 1e-6) {
-                this._bend = lead.map((o, i) => o.map((v, a) => v + (bend ? bend[i][a] : 0)));
-            }
+            const start = eyeOf(from);
+            f.gap = start.map((v, a) => this.position[a] - v);
+            f.offSpeed = this._offSpeed;
+            f.way = this._measure(f);
+            f.bend = this._room.bend(Array.from({ length: FLIGHT_SAMPLES + 1 }, (_, i) => this._eyeAlong(f, whenAt(f.way, i / FLIGHT_SAMPLES))));
         }
-        this._flight = { from, goal, yawDelta, t: 0, seconds: Math.max(seconds, 0.001) };
+        this._flight = f;
         this._lock = null;
         this._drag = null;
         this._wantRadius = null;
     }
 
+    // What is added to the eye at time fraction t of a flight before anything stands in its way: a camera
+    // held off its arc, by a wall or a flight cut short, hands that gap back early on, and the speed it was
+    // closing or opening at runs out like every other.
+    _lead(f, t) {
+        const k = easeInOutCubic(t), left = Math.max(0, 1 - 2 * k), e = left * left * (3 - 2 * left);
+        return f.gap.map((v, a) => v * e + carried(f.offSpeed[a], t * f.seconds, k));
+    }
+
+    _eyeAlong(f, t) {
+        const o = this._lead(f, t);
+        return eyeOf(this._along(f, t, easeInOutCubic(t))).map((v, a) => v + o[a]);
+    }
+
+    // How much of its whole distance the eye has covered at each moment of a flight. The way is checked, and
+    // bent, at places evenly spaced along it: evenly spaced in time they would bunch at the two ends, and
+    // evenly spaced in k they would miss all that an inherited speed does before k has begun to move.
+    _measure(f) {
+        const way = [0];
+        for (let i = 1, p = this._eyeAlong(f, 0); i <= WAY_SAMPLES; i++) {
+            const q = this._eyeAlong(f, i / WAY_SAMPLES);
+            way.push(way[i - 1] + Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]));
+            p = q;
+        }
+        const all = way[WAY_SAMPLES];
+        return way.map((v, i) => (all > 1e-6 ? v / all : easeInOutCubic(i / WAY_SAMPLES)));
+    }
+
+    // the state at time fraction t of a flight, which is the fraction k of the way
+    _along(f, t, k) {
+        return drift(between(f.from, f.goal, f.yawDelta, k), f.speed, (v) => carried(v, t * f.seconds, k));
+    }
+
     jumpTo(pose) {
         this._s = this._state(pose);
+        this._speed = null;
         this._flight = null;
-        this._bend = null;
         this._drag = null;
         this._wantRadius = null;
         this._engage();
@@ -283,15 +344,20 @@ export class TourControls {
         this._armed = null;
         this._lock = null;
         this._flight = null;
-        this._bend = null;
         this._drag = null;
         this._wantRadius = null;
         this._s = this._state(this._home);
+        this._speed = null;
         this._apply();
     }
 
     get flying() {
         return !!this._flight;
+    }
+
+    // what the camera is turning about at this moment, on the way or not
+    get subject() {
+        return [...this._s.pivot];
     }
 
     // what the camera turns about, or will once the flight in progress has landed
@@ -332,18 +398,28 @@ export class TourControls {
 
     update(dt) {
         dt = Math.min(dt, 0.1);
+        const was = cloneState(this._s), off = [...this._off];
+        this._advance(dt);
+        if (!(dt > 0)) return;
+        this._offSpeed = this._flight ? this._off.map((v, a) => (v - off[a]) / dt) : [0, 0, 0];
+        const now = this._s;
+        this._speed = { pivot: now.pivot.map((v, i) => (v - was.pivot[i]) / dt) };
+        for (const key of NUMBERS) this._speed[key] = (now[key] - was[key]) / dt;
+    }
 
+    _advance(dt) {
         if (this._flight) {
             const f = this._flight;
             f.t = Math.min(1, f.t + dt / f.seconds);
             const k = easeInOutCubic(f.t);
-            const a = f.from, b = f.goal;
-            this._s = between(a, b, f.yawDelta, k);
-            this._off = offsetAt(this._bend, k, this._off);
+            this._s = this._along(f, f.t, k);
+            if (f.gap) {
+                const lead = this._lead(f, f.t), bend = f.bend ? offsetAt(f.bend, coveredAt(f.way, f.t)) : null;
+                this._off = lead.map((v, a) => v + (bend ? bend[a] : 0));
+            } else this._off = [0, 0, 0];
             this._apply();
             if (f.t >= 1) {
                 this._flight = null;
-                this._bend = null;
                 this._engage();
                 this.onArrive?.();
             }
@@ -365,27 +441,53 @@ export class TourControls {
         }
 
         this._idle += dt;
-        if (!this._drag && this._idle >= IDLE_BEFORE_SWAY) this._sway(dt);
+        if (this._drag) {
+            // the hand's speed, over the last few frames: what the view keeps when it lets go
+            const d = this._drag, k = 1 - Math.exp(-dt / 0.04);
+            d.vYaw += (d.yaw / dt - d.vYaw) * k;
+            d.vPitch += (d.pitch / dt - d.vPitch) * k;
+            d.yaw = d.pitch = 0;
+        } else {
+            this._coast(dt);
+            this._sway(dt);
+        }
         this._apply();
+    }
+
+    // A drag that lets go while still moving slows to a stop rather than meeting one.
+    _coast(dt) {
+        const c = this._glide;
+        if (!c) return;
+        const run = COAST * (1 - Math.exp(-dt / COAST)), keep = Math.exp(-dt / COAST);
+        this._s.yaw += c.yaw * run;
+        this._s.pitch += c.pitch * run;
+        c.yaw *= keep;
+        c.pitch *= keep;
+        if (Math.hypot(c.yaw, c.pitch) < 0.05) this._glide = null;
     }
 
     // Pendulum sway inside the idle window, eased down toward each turning point so the reversal
     // is gentle. The 15% floor keeps it from stalling; OUTSIDE the window -- a drag left it there,
-    // or a one-sided arc landed it there -- it runs at full speed until it is back inside.
+    // or a one-sided arc landed it there -- it runs at full speed until it is back inside. The speed
+    // is always blended to, never set, so it comes up from rest, dies away under a hand on the wheel,
+    // and passes through zero as it turns round.
     _sway(dt) {
         const l = this._lock;
         if (l.mode === 'none') return;
-        if (l.mode === 'spin') {
-            this._s.yaw += l.dir * l.speed * dt;
-            return;
-        }
+        const want = this._idle >= IDLE_BEFORE_SWAY ? this._swaySpeed(l) : 0;
+        l.going += (want - l.going) * (1 - Math.exp(-dt / SWAY_BLEND));
+        this._s.yaw += l.going * dt;
+    }
+
+    _swaySpeed(l) {
+        if (l.mode === 'spin') return l.dir * l.speed;
         const offset = shortestAngle(l.centerYaw, this._s.yaw);
         if (offset >= l.swayMax) l.dir = -1;
         else if (offset <= l.swayMin) l.dir = 1;
         const inside = offset >= l.swayMin && offset <= l.swayMax;
         const edge = inside ? Math.min(offset - l.swayMin, l.swayMax - offset) : Infinity;
         const t = clamp(edge / l.ease, 0, 1);
-        this._s.yaw += l.dir * l.speed * (0.15 + 0.85 * (t * t * (3 - 2 * t))) * dt;
+        return l.dir * l.speed * (0.15 + 0.85 * (t * t * (3 - 2 * t)));
     }
 
     // Arm the arc from where the flight actually LANDED, so every limit is measured against the
@@ -400,6 +502,7 @@ export class TourControls {
             speed: o.speed ?? DEFAULT_ORBIT.speed,
             ease: o.ease ?? DEFAULT_ORBIT.ease,
             dir: o.direction === -1 || o.direction === 'left' ? -1 : 1,
+            going: 0,       // degrees a second, now
             amplitude: o.amplitude ?? (hi - lo) / 4,
             landing: cloneState(this._s),
             arc: [lo, hi],
@@ -407,6 +510,7 @@ export class TourControls {
         };
         this._fence();
         this._idle = 0;
+        this._glide = null;
     }
 
     // The live limits of a point: the authored arc, pitch band and zoom, each cut back to what stays
@@ -432,8 +536,9 @@ export class TourControls {
                 if (!sign) return [end, give];
                 const got = Math.abs(room.reach(end + sign * give, at, l.least));
                 if (got >= Math.abs(end) + give - 1e-6) return [end, give];
-                const soft = Math.min(give, got / 2);
-                return [sign * (got - soft), soft];
+                // never further than was asked for: what the room allows past that is give
+                const edge = Math.min(Math.abs(end), got - Math.min(give, got / 2));
+                return [sign * edge, Math.min(give, got - edge)];
             };
             const turn = (d) => eyeOf(s, s.yaw + d);
             const tilt = (d) => eyeOf(s, s.yaw, s.pitch + d);
@@ -506,7 +611,11 @@ export class TourControls {
                     if (clear({ ...now, [axis]: from + by * mid })) k = mid; else stop = mid;
                 }
                 now[axis] = from + by * k;
-                if (k < 1 && axis === 'yaw' && !this._drag) l.dir = by > 0 ? -1 : 1;     // the sway turns back here
+                if (k < 1 && axis === 'yaw' && !this._drag) {
+                    l.dir = by > 0 ? -1 : 1;        // the sway turns back here
+                    l.going = 0;
+                    this._glide = null;
+                }
                 if (k < 1 && axis === 'radius') this._wantRadius = null;
             }
             Object.assign(s, now);
@@ -525,7 +634,10 @@ export class TourControls {
 
     _onPointerDown = (e) => {
         if (!this._grabbable(e) || (e.pointerType !== 'touch' && e.button !== 0)) return;
-        this._drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+        // turned since the last frame, and how fast that is
+        this._drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: 0, pitch: 0, vYaw: 0, vPitch: 0 };
+        this._glide = null;
+        if (this._lock) this._lock.going = 0;
         this.surface.setPointerCapture?.(e.pointerId);
         this.surface.classList.add('is-dragging');
         this._idle = 0;
@@ -536,8 +648,11 @@ export class TourControls {
     _onPointerMove = (e) => {
         if (!this._drag || e.pointerId !== this._drag.id) return;
         const sens = e.pointerType === 'touch' ? this.touchDegPerPx : DRAG_DEG_PER_PX;
-        this._s.yaw -= (e.clientX - this._drag.x) * sens;
-        this._s.pitch -= (e.clientY - this._drag.y) * sens;
+        const yaw = -(e.clientX - this._drag.x) * sens, pitch = -(e.clientY - this._drag.y) * sens;
+        this._s.yaw += yaw;
+        this._s.pitch += pitch;
+        this._drag.yaw += yaw;
+        this._drag.pitch += pitch;
         this._drag.x = e.clientX;
         this._drag.y = e.clientY;
         this._idle = 0;
@@ -545,6 +660,8 @@ export class TourControls {
 
     _onPointerUp = (e) => {
         if (this._drag && (!e || e.pointerId === this._drag.id)) {
+            const { vYaw, vPitch } = this._drag, k = Math.min(1, COAST_MOST / (Math.hypot(vYaw, vPitch) || 1));
+            this._glide = { yaw: vYaw * k, pitch: vPitch * k };
             this._drag = null;
             this.surface.classList.remove('is-dragging');
             this._idle = 0;
