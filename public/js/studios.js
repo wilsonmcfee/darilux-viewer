@@ -187,14 +187,17 @@ export const STUDIOS = [
                 // pinned converter (SOG v2 chunks): thinned to 2.55M to keep the entry download inside
                 // the 30-50 MB budget, then 50 / 25 / 10 % of that:
                 //   full.ply -l 0 lod1.ply -l 1 lod2.ply -l 2 lod3.ply -l 3 lod-meta.json --filter-nan
-                // The booth window is cut to an empty portal, as in the scan it replaces. 91.8 MB in 81
+                // The booth window is cut to an empty portal, as in the scan it replaces. 91.5 MB in 81
                 // files. Full record: the pipeline's scenes/jftr/studio-c/scene.json.
-                src: 'splats/studio-c/control/combined/lod-meta.json',
+                // v2 (2026-12-22): screens recoloured to matte black and the false rainbow taken out of the desk on
+                // both files, no retrain; adds a few thousand small black splats on the screens. Its own folder, so
+                // a cached chunk of the build before can't mix in. Pipeline scripts/commands-recolour.md.
+                src: 'splats/studio-c/control/combined-v2/lod-meta.json',
                 // phones and WebGL2: its own 1M training on the same images (Sharp_Mobile_1M30k), same frame,
-                // trim and window cut, as one bundled SOG v2. 987,465 gaussians, 16.6 MB, SH3.
-                srcMobile: 'splats/studio-c/control/combined/studio-c-mobile.sog',
+                // trim and window cut, as one bundled SOG v2. 990,154 gaussians, 16.6 MB, SH3.
+                srcMobile: 'splats/studio-c/control/combined-v2/studio-c-mobile.sog',
                 // rendered from `start` in the 4:3 window at fov 103
-                poster: 'splats/studio-c/control/combined/poster.webp',
+                poster: 'splats/studio-c/control/combined-v2/poster.webp',
                 // Metric, floor at y = 0, default rotation. Same placement as the scan it replaces, raised
                 // 6.5 cm because that one's floor sat below zero; `start` is raised with it, so the opening
                 // view is unchanged. Scale checked on six 19-inch rack units and the Apple keyboard (within
