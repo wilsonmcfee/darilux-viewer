@@ -12,7 +12,8 @@
 import * as pc from 'playcanvas';
 import { TourControls, checkView } from '/viewer/js/tour-controls.js';
 import { Lens, apertureTan, aperturePoints, mmFromVfov } from './lens.js';
-import { Darkroom, NEUTRAL } from './look.js';
+import { Darkroom, mixGrade, mixPart } from './look.js';
+import { CLOSE_SECONDS } from '/viewer/js/recapture.js';
 
 const DEG = Math.PI / 180;
 const RED = new pc.Color(1, 0.13, 0.09);
@@ -20,6 +21,8 @@ const ASPECT = 4 / 3;                    // the studio window
 const MAX_PIXELS = 2.0e6;
 const DEVELOP_AFTER = 0.16;              // seconds of stillness before the photograph starts to develop
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const PLAIN = { lens: { on: false }, light: { on: false }, grade: {} };
+const soft = (t) => t * t * (3 - 2 * t);
 const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 const turnTo = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
 
@@ -49,6 +52,8 @@ export class Stage {
     room = null;                         // the room's measured edges (room-bounds.js), or null if it has none
     look = null;                         // the point's { lens, light, grade }
     showLook = false;                    // step 2: through the lens. Step 1 shows the scan as it is
+    _seen = null;                        // the look on the picture, while that is on its way to `look`
+    _mix = null;
     showLine = true;
     cutaway = false;
     live = 3;                            // lens samples per moving frame; the governor moves it
@@ -436,18 +441,38 @@ export class Stage {
         this.onLine?.(p, done);
     }
 
+    // ---- one look easing into another ------------------------------------------------------------------
+
+    // what the picture is being taken with
+    get seen() { return this._seen ?? this.look; }
+
+    // Go over to a look rather than cut to it: lens, light and grade together, from whatever is showing.
+    easeLook(look, seconds = 0.9) {
+        const from = this.showLook ? this.seen : PLAIN;
+        this.look = look;
+        this._mix = from && from !== look && seconds > 0 ? { from, t: 0, seconds } : null;
+        this._seen = this._mix ? from : null;
+        this.touch();
+    }
+
     // ---- the arrival, played on the tour's own rig -----------------------------------------------------
 
+    // `from` is a view { position, target, fov }, with the pivot and the look of the point it belongs to if it
+    // is one. The look goes over the way recapture.js does it for a visitor: the last lens closes as the camera
+    // leaves, the light and the grade travel with it, and this point's lens opens on arrival.
     play({ from, pose, orbit, arrive }, onEnd) {
         this.stopPreview();
         const rig = new TourControls(document.createElement('div'));
         rig.setPose({ position: from.position, target: from.target });
         rig.setRoom(this.room);
-        rig.arm({ radius: this.s.radius }, from.fov);
+        rig.arm({ radius: this.s.radius, pivot: from.pivot }, from.fov);
         rig.jumpTo(from);
         rig.arm(orbit, pose.fov);
         rig.flyTo(pose, arrive.fly);
-        this.preview = { rig, fov0: from.fov, fov1: pose.fov, fly: arrive.fly, rack: arrive.rack, from: arrive.from, t: 0, open: 0, onEnd };
+        this.preview = { rig, fov0: from.fov, fov1: pose.fov, fly: arrive.fly, rack: arrive.rack, from: arrive.from, t: 0, onEnd,
+            look0: from.look ?? { ...this.look, lens: { on: false } }, pivot0: from.pivot ?? null, pivot1: orbit.pivot ?? this.s.pivot };
+        this._mix = null;
+        this._arriving();
         this.touch();
     }
 
@@ -464,6 +489,7 @@ export class Stage {
         const p = this.preview;
         if (!p) return;
         this.preview = null;
+        this._seen = null;
         p.rig.destroy();
         this.touch();
         p.onEnd?.();
@@ -500,8 +526,15 @@ export class Stage {
             p.rig.update(dt);
             eye = { position: [...p.rig.position], yaw: p.rig.yaw, pitch: p.rig.pitch };
             fov = p.fov0 + (p.fov1 - p.fov0) * ease(clamp(p.t / p.fly, 0, 1));
-            // the lens is shut for the flight and opens as the focus travels onto the subject
-            p.open = ease(clamp((p.t - p.fly) / Math.max(p.rack, 0.01), 0, 1));
+            this._arriving();
+            this.touch();
+        }
+        const m = this._mix;
+        if (m && !p) {
+            m.t = Math.min(1, m.t + dt / m.seconds);
+            const k = soft(m.t), to = this.look;
+            this._seen = { lens: mixPart(m.from.lens, to.lens, k), light: mixPart(m.from.light, to.light, k), grade: mixGrade(m.from.grade, to.grade, k) };
+            if (m.t === 1) this._mix = this._seen = null;
             this.touch();
         }
         this.shown = p ? eye : null;
@@ -513,6 +546,17 @@ export class Stage {
         this._still += dt;
         this._pace(dt);
     }
+
+    // the look at this moment of a playing arrival
+    _arriving() {
+        const p = this.preview, a = p.look0, b = this.look, k = ease(clamp(p.t / p.fly, 0, 1)), landed = p.t >= p.fly;
+        const open = landed ? ease(clamp((p.t - p.fly) / Math.max(p.rack, 0.01), 0, 1)) : ease(clamp(1 - p.t / CLOSE_SECONDS, 0, 1));
+        const lens = landed ? b.lens : a.lens;
+        this._seen = { lens: { ...lens, on: lens?.on ? open : 0 }, light: mixPart(a.light, b.light, k), grade: mixGrade(a.grade, b.grade, k) };
+    }
+
+    // what the light stands on and the picture is about
+    get _subject() { return this.preview ? this.preview.rig.subject : this.s.pivot; }
 
     // How many lens samples a moving frame can afford. Judged against what a frame takes here with nothing
     // drawn, because a 30 Hz screen is not a slow graphics card. A count that proved too many is not tried
@@ -531,9 +575,8 @@ export class Stage {
     }
 
     // the lens numbers for one point of the aperture
-    _setLens(sample, n, open = 1) {
-        const { lens: L, params, shift, aux, light, pool } = this, look = this.look;
-        const on = !!(this.showLook && look?.lens?.on && open > 0.001);
+    _setLens(sample, n) {
+        const { lens: L } = this, look = this.showLook ? this.seen : null, open = Number(look?.lens?.on ?? 0), on = open > 0.0001;
         let focus = this.focusDepth;
         if (on) {
             focus = this.preview ? this._previewFocus(open) : Math.max(0.05 * this.upm, this.focusDepth + (look.lens.focusShift ?? 0) * this.upm);
@@ -548,32 +591,37 @@ export class Stage {
         }
         const pix = (2 * Math.tan(((this.shownFov ?? this.fov) * DEG) / 2)) / this.pw;
         L.aux[1] = 0.33 * pix;                  // the renderer draws nothing narrower than this
-        L.shift[2] = n > 1 ? (((sample.i * 0.7548776662) % 1) - 0.5) * pix : 0;
-        L.shift[3] = n > 1 ? (((sample.i * 0.5698402909) % 1) - 0.5) * pix : 0;
+        // the anti-aliasing opens with the iris in a moving picture, as recapture.js has it, and is all there in a
+        // settled one
+        const off = n > 1 ? pix * (n === this.goal ? 1 : open) : 0;
+        L.shift[2] = (((sample.i * 0.7548776662) % 1) - 0.5) * off;
+        L.shift[3] = (((sample.i * 0.5698402909) % 1) - 0.5) * off;
         L.aux[2] = this.cutaway && !this.preview ? Math.max(0.01, this.focusDepth - 0.02 * this.upm) : 0;
-        const lit = this.showLook && look?.light?.on ? (this.preview ? open : 1) : 0;
+        const lit = Number(look?.light?.on ?? 0);
         L.aux[3] = lit;
         if (lit) {
-            const li = look.light, p = this.preview ? this.preview.rig._armed?.pivot ?? this.s.pivot : this.s.pivot;
-            L.light.set([...p, li.pool * this.upm]);
+            const li = look.light;
+            L.light.set([...this._subject, li.pool * this.upm]);
             L.pool.set([li.room, li.soft, 1 + li.lift, li.warmth]);
         }
         L.write();
     }
 
     _previewFocus(open) {
-        const end = Math.max(0.05 * this.upm, this._toView(this.preview.rig._armed?.pivot ?? this.s.pivot, this.shown ?? this.eye)[2] + (this.look?.lens?.focusShift ?? 0) * this.upm);
-        const start = this.preview.from === 'near' ? end * 0.45 : this.preview.from === 'far' ? end * 2.4 : end;
+        const p = this.preview, landed = p.t >= p.fly;
+        const end = Math.max(0.05 * this.upm, this._toView(landed ? p.pivot1 : p.pivot0 ?? p.pivot1, this.shown ?? this.eye)[2] + (this.seen.lens.focusShift ?? 0) * this.upm);
+        // on the way out it closes where it is focused
+        const start = !landed ? end : p.from === 'near' ? end * 0.45 : p.from === 'far' ? end * 2.4 : end;
         return start + (end - start) * open;
     }
 
-    _render(sample, n, open) {
-        this._setLens(sample, n, open);
+    _render(sample, n) {
+        this._setLens(sample, n);
         this.app.render();
     }
 
     _set(n) {
-        const l = this.look?.lens ?? {}, key = `${n}|${l.blades}|${l.squeeze}`;
+        const l = this.seen?.lens ?? {}, key = `${n}|${l.blades}|${l.squeeze}`;
         this._sets ??= new Map();
         if (!this._sets.has(key)) {
             if (this._sets.size > 24) this._sets.clear();
@@ -592,10 +640,9 @@ export class Stage {
         const dr = this.darkroom, src = this.canvas;
         const lookOn = this.showLook && this.look && !this.asScanned;
         const show = () => {
-            const c = this.project(this.preview ? this.preview.rig._armed?.pivot ?? this.s.pivot : this.s.pivot);
-            const k = this.preview ? this.preview.open : 1, g = {};
-            for (const key of Object.keys(NEUTRAL)) g[key] = (this.look.grade?.[key] ?? 0) * k;
-            dr.show(g, { centre: c ? [c[0] / this.cssW, 1 - c[1] / this.cssH] : [0.5, 0.5], seed: this.preview ? (performance.now() / 41) % 97 | 0 : 0 });
+            const c = this.project(this._subject);
+            this._printed = { eye: this.shown ?? this.eye, fov: this.shownFov ?? this.fov };
+            dr.show(this.seen.grade, { centre: c ? [c[0] / this.cssW, 1 - c[1] / this.cssH] : [0.5, 0.5], seed: this.preview ? (performance.now() / 41) % 97 | 0 : 0 });
         };
         if (!lookOn) {
             if (this._dirty || this.streaming) {
@@ -604,29 +651,43 @@ export class Stage {
                 this._render([0, 0], 1);
                 this.showLook = keep;
                 dr.bypass(src);
+                dr.n = dr.old = this._developed = 0;          // nothing of the last photograph is kept behind it
                 this._dirty = this._waiting();
                 this.onDevelop?.(0, 0);
             }
             return;
         }
-        const hl = this.look.lens?.on ? this.look.lens.highlights ?? 0 : 0;
+        const lens = this.seen.lens, hl = (lens?.highlights ?? 0) * Number(lens?.on ?? 0);
         if (this._dirty || this.streaming) {
-            const n = this.look.lens?.on ? this.live : 1, open = this.preview ? this.preview.open : 1;
+            const n = lens?.on ? this.live : 1;
+            // a developed photograph lets go of the screen over a few frames, or as soon as the view has moved
+            if ((this._developed || n !== this._n) && this._printed) { dr.hold(); this._left = { ...this._printed, at: performance.now() }; }
+            this._n = n;
+            if (dr.old) dr.old = this._old();
             dr.restart();
-            for (const p of this._set(n)) { this._render(p, n, open); dr.add(src, hl); }
+            for (const p of this._set(n)) { this._render(p, n); dr.add(src, hl); }
             show();
-            this._dirty = this._waiting();
+            this._dirty = this._waiting() || dr.old > 0;
             this._developed = 0;
             this.onDevelop?.(0, this.goal);
             return;
         }
         if (this._still < DEVELOP_AFTER || this._developed >= this.goal || this.preview) return;
         const set = this._set(this.goal), batch = this.streaming || this._easy ? 1 : Math.max(2, this.live);
-        if (!this._developed) dr.restart();
+        // it comes up through the moving picture as it gathers samples; the first handful is lopsided
+        if (!this._developed) { dr.hold(); dr.restart(); }
         for (let i = 0; i < batch && this._developed < this.goal; i++) { this._render(set[this._developed++], this.goal); dr.add(src, hl); }
-        // the first handful is lopsided; keep the live frame up until the mean is worth looking at
-        if (this._developed >= Math.min(14, this.goal)) show();
+        const done = this._developed / this.goal;
+        dr.old = 1 - done * done * (3 - 2 * done);
+        show();
         this.onDevelop?.(this._developed, this.goal);
+    }
+
+    // how much of the last photograph is left on a view that has begun to change
+    _old() {
+        const { at, eye: a, fov } = this._left, b = this.shown ?? this.eye, pix = (2 * Math.tan(((this.shownFov ?? this.fov) * DEG) / 2)) / this.pw;
+        const turned = Math.hypot(a.yaw - b.yaw, a.pitch - b.pitch, (fov - (this.shownFov ?? this.fov)) / 2) * DEG, shifted = Math.hypot(...a.position.map((v, i) => v - b.position[i])) / Math.max(this.s.radius, 1e-3);
+        return Math.max(0, 1 - Math.max((performance.now() - at) / 250, (turned + shifted) / pix / 3));
     }
 
     // still short of some of the scan for this view: keep drawing until it is there, within reason
@@ -634,7 +695,7 @@ export class Stage {
 
     // only the grade changed: the mean still stands, so print it again rather than reshoot
     regrade() {
-        if (this._developed >= 14 && !this._dirty && this.showLook) this._reprint = true;
+        if (this._developed && !this._dirty && !this._mix && this.showLook) this._reprint = true;
         else this.touch();
         if (this._reprint) {
             this._reprint = false;

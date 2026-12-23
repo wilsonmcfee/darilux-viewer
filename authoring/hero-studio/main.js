@@ -325,7 +325,7 @@ function remember() {
 
 function show({ glide = 0 } = {}) {
     const p = point();
-    stage.look = p.look;
+    stage.easeLook(p.look, glide);
     stage.setPose(S.tries.get(p.id) ?? p.pose, p.pivot.at, { glide });
     refresh();
 }
@@ -679,7 +679,7 @@ function gradeTouched() { point().look.preset = 'own'; stage.regrade(); changed(
 function buildLook() {
     const L = () => point().look.lens, li = () => point().look.light, g = () => point().look.grade, ar = () => point().arrive;
     const presets = el('div', { className: 'presets' }, ...PRESETS.map((q) => {
-        const b = el('button', { type: 'button', onclick: () => { point().look = lookFrom(q); stage.look = point().look; if (q.hold) holdSubject(point(), q.hold, eyeNow()); stage.touch(); changed(); renderPoints(); } }, el('b', { textContent: q.name }), el('span', { textContent: q.note }));
+        const b = el('button', { type: 'button', onclick: () => { point().look = lookFrom(q); if (q.hold) holdSubject(point(), q.hold, eyeNow()); stage.easeLook(point().look); changed(); renderPoints(); } }, el('b', { textContent: q.name }), el('span', { textContent: q.note }));
         live.push(() => b.setAttribute('aria-pressed', String(point().look.preset === q.id)));
         return b;
     }));
@@ -751,7 +751,10 @@ function play() {
     setStep('look');
     const pose = stage.pose;
     let from;
-    if (S.points.length > 1) from = S.points[S.i > 0 ? S.i - 1 : S.points.length - 1].pose;
+    if (S.points.length > 1) {
+        const q = S.points[S.i > 0 ? S.i - 1 : S.points.length - 1];
+        from = { ...q.pose, pivot: q.pivot.at, look: q.look };
+    }
     else {
         // a booth has nowhere else to come from, so it is come to round the line, from the end of its swing
         const e = Stage.place({ ...stage.s, yaw: stage.s.yaw + ((allowed()?.arc ?? p.orbit.arc)[0] || -10) }), y = e.yaw * DEG, q = e.pitch * DEG;
@@ -771,6 +774,7 @@ function setStep(step) {
         $(`tab-${k}`).setAttribute('aria-selected', String(k === step));
         $(`pane-${k}`).hidden = k !== step;
     }
+    if (step === 'look' && !stage.showLook && stage.look) stage.easeLook(stage.look);     // comes up over the plain scan
     stage.showLook = step === 'look';
     showLine(line[step]);
 }
