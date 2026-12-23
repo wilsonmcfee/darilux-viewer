@@ -65,6 +65,7 @@ export class Viewer {
 
     constructor(canvas, surface, device, { stick } = {}) {
         this.surface = surface;
+        this.canvas = canvas;
         this.deviceType = device.deviceType;
 
         const app = new pc.Application(canvas, { graphicsDevice: device });
@@ -407,6 +408,7 @@ export class Viewer {
         const { photo, engaged } = this.recapture, shown = engaged && photo && !photo.hidden ? photo : this.canvas;
         // a WebGPU canvas only holds its picture in the task that drew it
         if (shown === this.canvas) this.app.render();
+        if (!shown.width || !shown.height) return;
         const still = document.createElement('canvas');
         still.className = 'viewer-still';
         still.setAttribute('aria-hidden', 'true');
