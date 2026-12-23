@@ -12,6 +12,8 @@
 // every distance inside the region (falloff, pads, margins) is in metres. Rings are converted to
 // metres once, here, and the public methods convert at the boundary.
 
+const MAX_STEP = 0.05;          // metres; longer moves are split up
+
 const smoothstep = (edge, x) => {
     if (edge <= 0) return x > 0 ? 1 : 0;
     const t = Math.max(0, Math.min(1, x / edge));
@@ -118,6 +120,25 @@ export class WalkRegion {
     // Constrain a world-unit move made from a world-unit position; writes the allowed move back
     // into `move` and returns the signed distance (metres) at the start point.
     applyMove(wx, wz, move) {
+        // A long step (a hard scroll, a slow frame) is walked in short ones: the slowing-down near an
+        // edge is worked out from where a step starts, and one stride could clear a chair altogether.
+        const parts = Math.min(64, Math.ceil(Math.hypot(move.x, move.z) / this.upm / MAX_STEP));
+        if (parts <= 1) return this._step(wx, wz, move);
+        const dx = move.x / parts, dz = move.z / parts, part = { x: 0, z: 0 };
+        let first = 0;
+        move.x = move.z = 0;
+        for (let i = 0; i < parts; i++) {
+            part.x = dx;
+            part.z = dz;
+            const d = this._step(wx + move.x, wz + move.z, part);
+            if (i === 0) first = d;
+            move.x += part.x;
+            move.z += part.z;
+        }
+        return first;
+    }
+
+    _step(wx, wz, move) {
         const x = wx / this.upm, z = wz / this.upm;
         let dx = move.x / this.upm, dz = move.z / this.upm;
         const d = this._sd(x, z);
@@ -135,12 +156,17 @@ export class WalkRegion {
         // Backstop for a long frame that still carries someone out. Guarded on d >= 0: it may
         // rescue a move that left the region, never relocate a camera that was already outside.
         let px = x + dx, pz = z + dz;
-        const after = this._sd(px, pz);
+        let after = this._sd(px, pz);
         if (after < 0 && d >= 0) {
             this.backstops++;
-            this._grad(px, pz, n);
-            px -= n.x * after;
-            pz -= n.z * after;
+            // one push is not enough in a tight corner, where the way back in turns as it goes
+            for (let i = 0; i < 6 && after < 0; i++) {
+                this._grad(px, pz, n);
+                px -= n.x * (after - 0.001);
+                pz -= n.z * (after - 0.001);
+                after = this._sd(px, pz);
+            }
+            if (after < 0) { px = x; pz = z; }
         }
 
         move.x = (px - x) * this.upm;

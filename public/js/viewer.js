@@ -4,6 +4,9 @@
 
 import * as pc from 'playcanvas';
 import { WalkControls, FLY_SECONDS, easeInOutCubic } from './walk-controls.js';
+import { TourControls, carried } from './tour-controls.js';
+import { loadBounds } from './room-bounds.js';
+import { Recapture } from './recapture.js';
 
 const SHELL = new pc.Color(0x14 / 255, 0x10 / 255, 0x0c / 255);
 const DEG = Math.PI / 180;
@@ -26,11 +29,17 @@ const LITE_OVERRIDE = params.has('lite') ? true : params.has('full') ? false : n
 const COLOR_UPDATE_DESKTOP = 0.2;
 const COLOR_UPDATE_PHONE = 30;
 const AUTHOR = params.has('author');
+// Pixels drawn while a room is shown through authored looks, which draw it several times a frame. The
+// budget Hero Studio authors at; an ordinary screen's window is under it anyway.
+const RECAPTURE_PIXELS = 2.0e6;
+// how long the picture of a room outlives it: the gate's own fade (.gate in css/site.css), and a little over
+const STILL_MS = 750;
 
 export class Viewer {
     static async create(canvas, surface, options) {
         const device = await pc.createGraphicsDevice(canvas, {
-            deviceTypes: [pc.DEVICETYPE_WEBGPU, pc.DEVICETYPE_WEBGL2],
+            // ?gl forces WebGL2 on a WebGPU machine, to check the CPU-sort path (and its lens) on desktop
+            deviceTypes: params.has('gl') ? [pc.DEVICETYPE_WEBGL2] : [pc.DEVICETYPE_WEBGPU, pc.DEVICETYPE_WEBGL2],
             antialias: false,
             depth: true,
             stencil: false,
@@ -45,6 +54,8 @@ export class Viewer {
     _visible = true;
     _cancelReady = null;
     _immersive = false;
+    _opening = false;       // a scan is streaming in behind the gate
+    _budget = false;        // the room is drawn at RECAPTURE_PIXELS, for its looks
     _studio = null;
     // The live field of view, when it differs from the studio's own `fov`: a hero
     // whose `pose.fov` tightens or widens the framing sets this, and Reset view
@@ -54,7 +65,7 @@ export class Viewer {
 
     constructor(canvas, surface, device, { stick } = {}) {
         this.surface = surface;
-        device.maxPixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+        this.canvas = canvas;
         this.deviceType = device.deviceType;
 
         const app = new pc.Application(canvas, { graphicsDevice: device });
@@ -89,8 +100,18 @@ export class Viewer {
         app.root.addChild(camera);
         this.camera = camera;
 
-        this.controls = new WalkControls(surface, { stick });
-        this.controls.free = AUTHOR;
+        // Two camera rigs, one live at a time. 'tour' is the Elegance tour's orbit camera, locked
+        // onto a point and arcing round it; 'walk' is the first-person free roam. Both speak the
+        // small vocabulary the update below reads -- position / yaw / pitch, update(dt), setPose /
+        // flyTo / jumpTo / reset -- so nothing here branches on which is live. Both stay attached
+        // to the surface; the one that is not live is disabled, and ignores input.
+        this.rigs = {
+            walk: new WalkControls(surface, { stick }),
+            tour: new TourControls(surface)
+        };
+        for (const rig of Object.values(this.rigs)) rig.free = AUTHOR;
+        this.rig = 'walk';
+        this.controls = this.rigs.walk;
         this._exposeHelpers();
         app.on('update', (dt) => {
             const c = this.controls;
@@ -98,7 +119,17 @@ export class Viewer {
             if (this._fovTween) this._advanceFov(dt);
             camera.setPosition(c.position[0], c.position[1], c.position[2]);
             camera.setEulerAngles(c.pitch, c.yaw, 0);
+            // after the camera has moved, so the lens measures depth from where the frame is drawn
+            if (this._opening) this.recapture.rescan();
+            this.recapture.update(dt, this._active && this._visible);
+            // back to full resolution once the last look has eased away; here and not later, because a
+            // canvas resized after its frame is drawn shows a black one
+            if (this._budget && !this._opening && this.rig === 'walk' && !this.recapture.on) this.useLooks(false);
         });
+        // The tour's looks: the lens, light and grade a point is shown through (synthetic recapture).
+        // Nothing is built, and nothing costs anything, until a room that has them is opened.
+        this.recapture = new Recapture(app, camera, canvas);
+        this.recapture.onEngage = () => this._updateRendering();
 
         this._resize = new ResizeObserver(() => this._fit());
         this._resize.observe(surface);
@@ -124,11 +155,48 @@ export class Viewer {
         this.controls.setEnabled(on);
     }
 
+    // Hand the camera to the other rig, from exactly where it stands: the visitor sees no cut,
+    // only the controls change. The page moves it on from there (the tour flies to a point;
+    // free roam stays put). Returns false if that rig is already live.
+    setRig(name) {
+        const next = this.rigs[name];
+        const prev = this.controls;
+        if (!next || next === prev) return false;
+        const pose = prev.getPose(this.camera.camera.fov);
+        const enabled = prev.enabled;
+        prev.setEnabled(false);
+        prev.releaseLock();
+        this.controls = next;
+        this.rig = name;
+        next.jumpTo(pose);
+        next.setEnabled(!!enabled);
+        this._fit();
+        return true;
+    }
+
+    // The room about to load has authored looks (or no longer does): build what they need while the gate
+    // is still down, and keep the picture inside the pixel budget they are drawn at.
+    useLooks(on) {
+        if (on) this.recapture.prepare();
+        if (this._budget === !!on) return;
+        this._budget = !!on;
+        this._fit();
+    }
+
+    // Set off for a point's look as the camera does (`over`: the seconds the flight takes), open it onto its
+    // subject on arrival, or ease back to the plain scan (null). See recapture.js.
+    setShot(shot, opts) {
+        if (opts?.over) this.recapture.travel(shot, opts);
+        else if (shot) this.recapture.open(shot, opts);
+        else this.recapture.close(opts);
+        this.app.renderNextFrame = true;
+    }
+
     // full-screen phone mode: switches the camera to the tall vertical field of view
     setImmersive(on) {
         this._immersive = on;
-        this.controls.setLockable(!on);
-        this.controls.speedScale = on ? MOBILE_SPEED_SCALE : 1;
+        this.rigs.walk.setLockable(!on);
+        this.rigs.walk.speedScale = on ? MOBILE_SPEED_SCALE : 1;
         this.app.scene.gsplat.colorUpdateAngle = on ? COLOR_UPDATE_PHONE : COLOR_UPDATE_DESKTOP;
         this._fit();
     }
@@ -144,12 +212,16 @@ export class Viewer {
     // to change one number is not free, and nothing else about the fit has moved.
     _advanceFov(dt) {
         const f = this._fovTween;
+        // the same longest step the camera takes, or a slow frame would leave the two out of step
+        dt = Math.min(dt, 0.1);
         f.t = Math.min(1, f.t + dt / f.seconds);
-        f.live = f.from + (f.to - f.from) * easeInOutCubic(f.t);
+        const was = f.live, k = easeInOutCubic(f.t);
+        f.live = f.from + (f.to - f.from) * k + carried(f.speed, f.t * f.seconds, k);
+        f.now = dt > 0 ? (f.live - was) / dt : f.now;
         if (!this._immersive) {
             const cam = this.camera.camera;
             cam.fov = f.live;
-            this.controls.mouseDegPerPx = 0.15 * cam.fov / 120;
+            for (const rig of Object.values(this.rigs)) rig.mouseDegPerPx = 0.15 * cam.fov / 120;
         }
         if (f.t >= 1) {
             this._fovTween = null;
@@ -160,7 +232,7 @@ export class Viewer {
 
     // called each frame the visitor walks, so the page can put away a hero card they've left
     set onUserMove(fn) {
-        this.controls.onUserMove = fn;
+        this.rigs.walk.onUserMove = fn;
     }
 
     // phones (the full-screen touch layout) and WebGL2, whose sort runs on the CPU, get a studio's
@@ -174,9 +246,9 @@ export class Viewer {
     // hero without one eases back to the studio's. Runs to completion even if the
     // visitor steers away mid-flight: a fov abandoned halfway is a framing nobody
     // authored, where the destination's at least is.
-    flyTo(pose) {
-        this.controls.flyTo(pose);
-        this.setFov(pose.fov ?? null, { animate: true });
+    flyTo(pose, seconds) {
+        this.controls.flyTo(pose, seconds);
+        this.setFov(pose.fov ?? null, { animate: true, seconds });
         this.app.renderNextFrame = true;
     }
 
@@ -189,7 +261,7 @@ export class Viewer {
 
     // Re-aim Reset view at a newly authored `start` without moving the visitor.
     setHome(start) {
-        this.controls.setHome(start);
+        for (const rig of Object.values(this.rigs)) rig.setHome(start);
     }
 
     // The current framing as a paste-ready { position, target, fov }.
@@ -219,7 +291,7 @@ export class Viewer {
     // own tall vertical fov (`mobileFov`): a framing authored in the window's
     // "wider side" convention does not translate to it, exactly as `fov` itself
     // has never applied there.
-    setFov(deg, { animate = false } = {}) {
+    setFov(deg, { animate = false, seconds = FLY_SECONDS } = {}) {
         const to = deg ?? null;
         if (!animate) {
             this._fovTween = null;
@@ -228,12 +300,13 @@ export class Viewer {
             this.app.renderNextFrame = true;
             return;
         }
-        const from = this.fov;
+        // cut short on its way somewhere else, it sets off from where it had got to, at the speed it had
+        const from = this._fovTween?.live ?? this.fov, speed = this._fovTween?.now ?? 0;
         const target = to ?? this.studioFov;
         this._fov = to;
-        this._fovTween = Math.abs(target - from) < 0.01
+        this._fovTween = Math.abs(target - from) < 0.01 && Math.abs(speed) < 0.01
             ? null
-            : { from, to: target, t: 0, seconds: FLY_SECONDS, live: from };
+            : { from, to: target, t: 0, seconds, live: from, speed, now: speed };
         if (!this._fovTween) this._fit();
     }
 
@@ -249,9 +322,15 @@ export class Viewer {
         this._fov = null;
         this._fovTween = null;
         this._fit();
-        this.controls.setPose(studio.start, studio.bounds ?? null, studio.walk ?? null);
+        // both rigs learn the room, so either can take over mid-visit
+        for (const rig of Object.values(this.rigs)) rig.setPose(studio.start, studio.bounds ?? null, studio.walk ?? null);
 
         const cancelled = () => this.asset !== asset;
+        // the room's measured edges: a small file, in hand long before the scan is
+        const fenced = loadBounds(studio).then((room) => {
+            if (!cancelled()) for (const rig of Object.values(this.rigs)) rig.setRoom(room);
+        });
+        this._opening = true;
 
         return new Promise((resolve, reject) => {
             asset.on('progress', (received, length) => {
@@ -273,7 +352,10 @@ export class Viewer {
                 const system = this.app.systems.gsplat;
                 const finish = () => {
                     this._cancelReady?.();
-                    if (!cancelled()) resolve();
+                    this._opening = false;
+                    if (cancelled()) return;
+                    this._still?.remove();      // a quick load can beat the fade, and this is the last room's
+                    fenced.then(resolve);
                 };
                 const onReady = (cam, layer, ready, loading) => {
                     if (ready && loading === 0) finish();
@@ -299,9 +381,14 @@ export class Viewer {
     }
 
     unload() {
+        this._leaveStill();
         this._cancelReady?.();
-        this.controls.setEnabled(false);
-        this.controls.releaseLock();
+        this.recapture.close({ snap: true });
+        this._opening = false;
+        for (const rig of Object.values(this.rigs)) {
+            rig.setEnabled(false);
+            rig.releaseLock();
+        }
         if (this.entity) {
             this.entity.destroy();
             this.entity = null;
@@ -314,11 +401,31 @@ export class Viewer {
         }
     }
 
+    // The cover takes a moment to come down over a room that is gone at once. The last picture of it stays
+    // underneath for that long, so leaving is a fade and not a cut to black.
+    _leaveStill() {
+        if (!this.entity || this._opening || !this._active || !this._visible) return;
+        const { photo, engaged } = this.recapture, shown = engaged && photo && !photo.hidden ? photo : this.canvas;
+        // a WebGPU canvas only holds its picture in the task that drew it
+        if (shown === this.canvas) this.app.render();
+        if (!shown.width || !shown.height) return;
+        const still = document.createElement('canvas');
+        still.className = 'viewer-still';
+        still.setAttribute('aria-hidden', 'true');
+        still.width = shown.width;
+        still.height = shown.height;
+        still.getContext('2d').drawImage(shown, 0, 0);
+        (photo ?? this.canvas).after(still);
+        this._still = still;
+        setTimeout(() => still.remove(), STILL_MS);
+    }
+
     destroy() {
         this.unload();
         this._resize.disconnect();
         this._intersect.disconnect();
-        this.controls.destroy();
+        for (const rig of Object.values(this.rigs)) rig.destroy();
+        this.recapture.destroy();
         this.app.destroy();
     }
 
@@ -326,6 +433,8 @@ export class Viewer {
         const w = this.surface.clientWidth;
         const h = this.surface.clientHeight;
         if (!w || !h) return;
+        const dense = Math.min(window.devicePixelRatio || 1, 2);
+        this.app.graphicsDevice.maxPixelRatio = this._budget ? Math.min(dense, Math.sqrt(RECAPTURE_PIXELS / (w * h))) : dense;
         this.app.resizeCanvas(w, h);
         const cam = this.camera.camera;
         let vfov;
@@ -344,9 +453,11 @@ export class Viewer {
             vfov = w >= h ? 2 * Math.atan(Math.tan((fov * DEG) / 2) * (h / w)) / DEG : fov;
         }
         // a touch drag moves the scene with the finger: the window height spans the vertical fov
-        this.controls.touchDegPerPx = vfov / h;
         // locked mouse look at SuperSplat's rate: orbitSpeed 18 x 0.5 sensitivity / 60, scaled by fov / 120
-        this.controls.mouseDegPerPx = 0.15 * cam.fov / 120;
+        for (const rig of Object.values(this.rigs)) {
+            rig.touchDegPerPx = vfov / h;
+            rig.mouseDegPerPx = 0.15 * cam.fov / 120;
+        }
         this.app.renderNextFrame = true;
     }
 
@@ -355,10 +466,10 @@ export class Viewer {
     //   __walk(0|1)   drop / restore the eye-height lock and region (?author starts with it off)
     //   __walkDebug() distance to the region edge in metres, and the backstop count
     _exposeHelpers() {
-        const c = this.controls;
+        const c = this.rigs.walk;
         const fmt = (v) => `[${v.join(', ')}]`;
         window.__logPose = () => {
-            const p = c.getPose(this.camera.camera.fov);
+            const p = this.controls.getPose(this.camera.camera.fov);
             console.log(`{ position: ${fmt(p.position)}, target: ${fmt(p.target)}, fov: ${p.fov} }`);
             return p;
         };
@@ -376,7 +487,9 @@ export class Viewer {
     }
 
     _updateRendering() {
-        this.app.autoRender = this._active && this._visible;
-        if (this.app.autoRender) this.app.renderNextFrame = true;
+        const on = this._active && this._visible;
+        // while a look is open it draws the frames itself, several to each one shown
+        this.app.autoRender = on && !this.recapture?.engaged;
+        if (on) this.app.renderNextFrame = true;
     }
 }

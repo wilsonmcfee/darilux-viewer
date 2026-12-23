@@ -1,0 +1,106 @@
+{
+  "room": "studio-c-booth",
+  "unitsPerMetre": 1,
+  "scanCommit": "665a4b503b23a8df82375fc33a5e3bd80898cb0f",
+  "scan": "splats/studio-c/booth-v2/lod-meta.json",
+  "rev": 5,
+  "removed": [],
+  "bin": [],
+  "points": [
+    {
+      "id": "live-0",
+      "live": 0,
+      "label": "Vocal booth",
+      "pose": {
+        "position": [
+          -0.632,
+          1.299,
+          -1.071
+        ],
+        "target": [
+          -0.14,
+          1.28,
+          -0.2
+        ],
+        "fov": 103
+      },
+      "pivot": {
+        "at": [
+          -0.119,
+          1.132,
+          0.64
+        ],
+        "set": false
+      },
+      "orbit": {
+        "mode": "sway",
+        "arc": [
+          -14,
+          4
+        ],
+        "speed": 3.5
+      },
+      "arrive": {
+        "fly": 2.1,
+        "rack": 1.1,
+        "from": "far"
+      },
+      "look": {
+        "preset": "showroom",
+        "lens": {
+          "on": true,
+          "fNumber": 2.4,
+          "isolation": 10,
+          "band": 0.268,
+          "focusShift": -0.417,
+          "highlights": 0.4,
+          "blades": 0,
+          "squeeze": 1
+        },
+        "light": {
+          "on": false,
+          "room": 0.5,
+          "pool": 1.076,
+          "soft": 0.6,
+          "lift": 0.1,
+          "warmth": 0.3
+        },
+        "grade": {
+          "exposure": 0,
+          "contrast": 0.1,
+          "warmth": 0,
+          "tint": 0,
+          "saturation": 0.05,
+          "shadows": 0,
+          "fade": 0,
+          "shoulder": 0.35,
+          "split": 0,
+          "glow": 0.06,
+          "halation": 0,
+          "vignette": 0.28,
+          "grain": 0,
+          "fringe": 0,
+          "sharpen": 0.3
+        }
+      },
+      "livePose": {
+        "position": [
+          0.55,
+          1.55,
+          -1.2
+        ],
+        "target": [
+          -0.25,
+          1.05,
+          1
+        ],
+        "fov": 103
+      },
+      "derived": {
+        "radius": 1.794,
+        "focusDepth": 1.745
+      }
+    }
+  ],
+  "savedAt": "2026-12-23T02:44:59.992Z"
+}

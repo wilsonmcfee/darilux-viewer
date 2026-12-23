@@ -14,8 +14,14 @@
 // Walk mode (a studio with a `walk` block): the eye is pinned at a fixed height above the floor,
 // Q / E do nothing, and movement is kept inside the walkable region by walk-region.js. Without a
 // walk block the old behaviour stands: free height with Q / E, clamped to `bounds` if given.
+//
+// Authored views (the start, the heroes) are held exactly as authored, even one that leans over a desk
+// where nobody could stand. The first step away from one brings the visitor to eye height and onto the
+// walkable floor over a moment, and from there the region holds. Flights are checked against the room's
+// measured air (room-bounds.js) and bent round whatever is in their way.
 
 import { WalkRegion } from './walk-region.js';
+import { offsetAt } from './room-bounds.js';
 
 const DEG = Math.PI / 180;
 const WALK_SPEED = 1.25;        // m/s, an unhurried indoor walk
@@ -28,6 +34,9 @@ const STICK_DEADZONE = 0.1;     // fraction of the ring ignored at rest, rescale
 const STICK_SLOP = 1.6;         // a press within this many ring radii grabs the stick
 const KNOB_TRAVEL = 0.6;        // knob travel as a fraction of the ring radius
 const PITCH_LIMIT = 85;
+const FLIGHT_SAMPLES = 72;      // points a flight's path is checked at before it starts
+const SETTLE = 4;               // 1/s: how fast the eye comes to standing height after a view
+const RETURN_SPEED = 1.1;       // m/s: how fast a visitor who starts off the floor is brought onto it
 
 // Exported so the viewer's fov tween rides the same timeline as the flight: a
 // hero's framing is position, target AND fov, and two easing curves that drift
@@ -65,6 +74,7 @@ export class WalkControls {
     bounds = null;
     walk = null;                // resolved walk config, or null for free height
     region = null;              // WalkRegion, or null for unbounded
+    room = null;                // RoomBounds: the air a flight may pass through, or null
     free = false;               // ?author: ignore the walk lock so poses can be flown to
     touchDegPerPx = 0.28;       // set by the viewer from the live fov and window height
     mouseDegPerPx = 0.1125;     // locked mouse look; set by the viewer from the live fov
@@ -80,7 +90,9 @@ export class WalkControls {
     _look = null;               // { id, x, y, touch }
     _stick = null;              // { id, cx, cy, r, dx, dy }
     _home = null;
+    _held = false;              // standing on an authored view, untouched since
     _move = { x: 0, z: 0 };
+    _back = { x: 0, z: 0 };
 
     constructor(surface, { stick } = {}) {
         this.surface = surface;
@@ -145,6 +157,8 @@ export class WalkControls {
         this._home = viewOf(start);
         this._flight = null;
         this.bounds = bounds;
+        this.room = null;
+        this._ownWalk = !!walk;
         this.walk = walk ? {
             speed: WALK_SPEED,
             runMultiplier: FAST_MULTIPLIER,
@@ -153,6 +167,14 @@ export class WalkControls {
         } : null;
         this.region = walk?.region ? new WalkRegion(walk.region, this.walk.unitsPerMetre) : null;
         this.reset();
+    }
+
+    // The room's measured edges, or null. A studio's own `walk` block wins over the measured one.
+    setRoom(room) {
+        this.room = room ?? null;
+        if (!room || this._ownWalk) return;
+        this.walk = { speed: WALK_SPEED, runMultiplier: FAST_MULTIPLIER, ...room.walk };
+        this.region = room.region;
     }
 
     // Re-aim "Reset view" (and the walk-mode spawn) at a new start pose WITHOUT
@@ -173,6 +195,7 @@ export class WalkControls {
         this._velocity = [0, 0, 0];
         this._wheel = 0;
         this._turn = [0, 0];
+        this._held = true;
     }
 
     // true while the eye is height-locked and region-bound
@@ -186,14 +209,19 @@ export class WalkControls {
 
     // Hero fly-in: eases position, yaw (the short way round) and pitch to a { position, target }
     // pose. Walking, the stick or the wheel takes over mid-flight; mouse look waits for it to land.
-    // In a walk-mode studio the eye-height lock resumes on landing, so hero poses there belong
-    // on the eye plane.
+    // It lands on the pose exactly; the eye-height lock and the region wait for the first step.
     flyTo(pose, seconds = FLY_SECONDS) {
         const to = viewOf(pose);
+        const from = [...this.position];
+        const bend = this.room && !this.free
+            ? this.room.bend(Array.from({ length: FLIGHT_SAMPLES + 1 }, (_, i) =>
+                from.map((v, a) => v + ((to.position[a] - v) * i) / FLIGHT_SAMPLES)))
+            : null;
         this._flight = {
             p0: [...this.position], p1: to.position,
             yaw0: this.yaw, dYaw: ((to.yaw - this.yaw) % 360 + 540) % 360 - 180,
             pitch0: this.pitch, pitch1: to.pitch,
+            bend, off: [0, 0, 0],
             t: 0, seconds
         };
         this._velocity = [0, 0, 0];
@@ -214,16 +242,7 @@ export class WalkControls {
         this._velocity = [0, 0, 0];
         this._wheel = 0;
         this._turn = [0, 0];
-        if (this.walking) {
-            // An opening pose may be authored for its framing, off the eye plane or outside the
-            // region; the entry fade hides the correction, so it can be immediate.
-            this.position[1] = this.eyeY;
-            if (this.region && this.region.distanceAt(this.position[0], this.position[2]) < this.region.spawnMargin) {
-                const p = this.region.nearestInside(this.position[0], this.position[2]);
-                this.position[0] = p.x;
-                this.position[2] = p.z;
-            }
-        }
+        this._held = true;
     }
 
     // pose readout for authoring: { position, target, fov } with the target 1 unit ahead
@@ -248,15 +267,20 @@ export class WalkControls {
                 ['forward', 'back', 'left', 'right', 'up', 'down'].some((a) => k.has(a));
             if (this.enabled && steering) {
                 this._flight = null;
+                this._held = true;      // wherever it was cut short; the next step settles it
             } else {
                 const f = this._flight;
                 f.t = Math.min(1, f.t + dt / f.seconds);
                 const e = easeInOutCubic(f.t);
-                for (let i = 0; i < 3; i++) this.position[i] = f.p0[i] + (f.p1[i] - f.p0[i]) * e;
+                offsetAt(f.bend, e, f.off);
+                for (let i = 0; i < 3; i++) this.position[i] = f.p0[i] + (f.p1[i] - f.p0[i]) * e + f.off[i];
                 this.yaw = f.yaw0 + f.dYaw * e;
                 this.pitch = f.pitch0 + (f.pitch1 - f.pitch0) * e;
                 this._turn = [0, 0];
-                if (f.t >= 1) this._flight = null;
+                if (f.t >= 1) {
+                    this._flight = null;
+                    this._held = true;
+                }
                 return;
             }
         }
@@ -287,7 +311,10 @@ export class WalkControls {
             }
         }
 
-        if (strafe !== 0 || walk !== 0 || rise !== 0 || this._wheel !== 0) this.onUserMove?.();
+        if (strafe !== 0 || walk !== 0 || rise !== 0 || this._wheel !== 0) {
+            this._held = false;
+            this.onUserMove?.();
+        }
 
         // clamp rather than normalise: a half-pushed stick walks at half speed, a key diagonal
         // still can't exceed full speed
@@ -326,7 +353,15 @@ export class WalkControls {
             const m = this._move;
             m.x = mx;
             m.z = mz;
-            this.region.applyMove(this.position[0], this.position[2], m);
+            const d = this.region.applyMove(this.position[0], this.position[2], m);
+            if (d < 0 && !this._held) {
+                // stepping away from a view that stands off the floor: straight back onto it
+                const p = this.region.nearestInside(this.position[0], this.position[2], this._back);
+                const bx = p.x - this.position[0], bz = p.z - this.position[2];
+                const step = Math.min(1, (RETURN_SPEED * upm * dt) / (Math.hypot(bx, bz) || 1));
+                m.x = bx * step;
+                m.z = bz * step;
+            }
             // write the allowed motion back as velocity, so momentum can't pile up against a
             // wall and release as a lurch when the visitor turns away
             if (dt > 0 && (m.x !== mx || m.z !== mz)) {
@@ -340,7 +375,8 @@ export class WalkControls {
         this.position[0] += mx;
         this.position[2] += mz;
         if (walking) {
-            this.position[1] = this.eyeY;
+            const rest = this.eyeY - this.position[1];
+            if (!this._held) this.position[1] += Math.abs(rest) < 1e-3 ? rest : rest * (1 - Math.exp(-dt * SETTLE));
             this._velocity[1] = 0;
         } else {
             this.position[1] += this._velocity[1] * dt;

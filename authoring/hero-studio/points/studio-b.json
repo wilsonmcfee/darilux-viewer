@@ -1,0 +1,670 @@
+{
+  "room": "studio-b",
+  "unitsPerMetre": 0.342,
+  "scanCommit": "665a4b503b23a8df82375fc33a5e3bd80898cb0f",
+  "scan": "splats/studio-b/combined-v2/lod-meta.json",
+  "rev": 96,
+  "removed": [],
+  "bin": [],
+  "points": [
+    {
+      "id": "live-0",
+      "live": 0,
+      "label": "Room",
+      "pose": {
+        "position": [
+          -0.478,
+          0.252,
+          0.492
+        ],
+        "target": [
+          0.142,
+          0.255,
+          -0.292
+        ],
+        "fov": 82
+      },
+      "pivot": {
+        "at": [
+          -0.132,
+          0.093,
+          -0.001
+        ],
+        "set": true
+      },
+      "orbit": {
+        "mode": "sway",
+        "arc": [
+          -18,
+          18
+        ],
+        "speed": 2.6
+      },
+      "arrive": {
+        "fly": 2.1,
+        "rack": 1.1,
+        "from": "far"
+      },
+      "look": {
+        "preset": "own",
+        "lens": {
+          "on": false,
+          "fNumber": 2.4,
+          "isolation": 1.5,
+          "band": 0.449,
+          "focusShift": -0.364,
+          "highlights": 0.4,
+          "blades": 0,
+          "squeeze": 1
+        },
+        "light": {
+          "on": false,
+          "room": 0.5,
+          "pool": 1.093,
+          "soft": 0.6,
+          "lift": 0.1,
+          "warmth": 0.3
+        },
+        "grade": {
+          "exposure": 0,
+          "contrast": 0.1,
+          "warmth": 0,
+          "tint": 0,
+          "saturation": 0.05,
+          "shadows": 0,
+          "fade": 0,
+          "shoulder": 0.35,
+          "split": 0,
+          "glow": 0.06,
+          "halation": 0,
+          "vignette": 0.28,
+          "grain": 0,
+          "fringe": 0,
+          "sharpen": 0.3
+        }
+      },
+      "livePose": {
+        "position": [
+          -0.49,
+          0.274,
+          0.948
+        ],
+        "target": [
+          -0.123,
+          0.159,
+          0.025
+        ],
+        "fov": 82
+      },
+      "derived": {
+        "radius": 0.623,
+        "focusDepth": 0.601
+      }
+    },
+    {
+      "id": "live-1",
+      "live": 1,
+      "label": "Boston Upright",
+      "pose": {
+        "position": [
+          0.279,
+          0.259,
+          0.175
+        ],
+        "target": [
+          0.044,
+          -0.024,
+          1.105
+        ],
+        "fov": 89
+      },
+      "pivot": {
+        "at": [
+          0.17,
+          0.152,
+          0.6
+        ],
+        "set": true
+      },
+      "orbit": {
+        "mode": "sway",
+        "arc": [
+          -14,
+          14
+        ],
+        "speed": 3.5
+      },
+      "arrive": {
+        "fly": 2.1,
+        "rack": 1.1,
+        "from": "far"
+      },
+      "look": {
+        "preset": "own",
+        "lens": {
+          "on": true,
+          "fNumber": 2,
+          "isolation": 7,
+          "band": 0.12,
+          "focusShift": -0.18,
+          "highlights": 0.4,
+          "blades": 0,
+          "squeeze": 1
+        },
+        "light": {
+          "on": false,
+          "room": 0.5,
+          "pool": 0.9,
+          "soft": 0.6,
+          "lift": 0.1,
+          "warmth": 0.3
+        },
+        "grade": {
+          "exposure": 0,
+          "contrast": 0,
+          "warmth": 0,
+          "tint": 0,
+          "saturation": 0,
+          "shadows": 0,
+          "fade": 0,
+          "shoulder": 0,
+          "split": 0,
+          "glow": 0,
+          "halation": 0,
+          "vignette": 0,
+          "grain": 0,
+          "fringe": 0,
+          "sharpen": 0
+        }
+      },
+      "livePose": {
+        "position": [
+          0.19,
+          0.26,
+          0.159
+        ],
+        "target": [
+          0.261,
+          -0.001,
+          1.122
+        ],
+        "fov": 89
+      },
+      "derived": {
+        "radius": 0.452,
+        "focusDepth": 0.451
+      }
+    },
+    {
+      "id": "live-2",
+      "live": 2,
+      "label": "Hazelrigg",
+      "pose": {
+        "position": [
+          0.388,
+          0.101,
+          0.337
+        ],
+        "target": [
+          1.088,
+          -0.517,
+          -0.019
+        ],
+        "fov": 89
+      },
+      "pivot": {
+        "at": [
+          0.498,
+          0.003,
+          0.277
+        ],
+        "set": true
+      },
+      "orbit": {
+        "mode": "sway",
+        "arc": [
+          -14,
+          14
+        ],
+        "speed": 3.5
+      },
+      "arrive": {
+        "fly": 2.1,
+        "rack": 1.1,
+        "from": "far"
+      },
+      "look": {
+        "preset": "own",
+        "lens": {
+          "on": true,
+          "fNumber": 2.4,
+          "isolation": 10,
+          "band": 0.23,
+          "focusShift": -0.036,
+          "highlights": 0.4,
+          "blades": 0,
+          "squeeze": 1
+        },
+        "light": {
+          "on": false,
+          "room": 0.5,
+          "pool": 0.279,
+          "soft": 0.6,
+          "lift": 0.1,
+          "warmth": 0.3
+        },
+        "grade": {
+          "exposure": -0.25,
+          "contrast": 0.17,
+          "warmth": 0,
+          "tint": 0,
+          "saturation": 0.05,
+          "shadows": 0,
+          "fade": 0,
+          "shoulder": 0.35,
+          "split": 0,
+          "glow": 0.06,
+          "halation": 0,
+          "vignette": 0.28,
+          "grain": 0,
+          "fringe": 0,
+          "sharpen": 0.3
+        }
+      },
+      "livePose": {
+        "position": [
+          0.42,
+          0.173,
+          0.314
+        ],
+        "target": [
+          1.155,
+          -0.503,
+          0.254
+        ],
+        "fov": 89
+      },
+      "derived": {
+        "radius": 0.159,
+        "focusDepth": 0.159
+      }
+    },
+    {
+      "id": "live-3",
+      "live": 3,
+      "label": "Outboard",
+      "pose": {
+        "position": [
+          0.402,
+          0.213,
+          0.195
+        ],
+        "target": [
+          1.062,
+          -0.242,
+          -0.402
+        ],
+        "fov": 82
+      },
+      "pivot": {
+        "at": [
+          0.514,
+          0.114,
+          0.077
+        ],
+        "set": true
+      },
+      "orbit": {
+        "mode": "sway",
+        "arc": [
+          -14,
+          14
+        ],
+        "speed": 3.5
+      },
+      "arrive": {
+        "fly": 2.1,
+        "rack": 1.1,
+        "from": "far"
+      },
+      "look": {
+        "preset": "own",
+        "lens": {
+          "on": true,
+          "fNumber": 2.4,
+          "isolation": 10,
+          "band": 0.275,
+          "focusShift": -0.041,
+          "highlights": 0.4,
+          "blades": 0,
+          "squeeze": 1
+        },
+        "light": {
+          "on": false,
+          "room": 0.5,
+          "pool": 0.334,
+          "soft": 0.6,
+          "lift": 0.1,
+          "warmth": 0.3
+        },
+        "grade": {
+          "exposure": -0.1,
+          "contrast": 0.1,
+          "warmth": 0,
+          "tint": 0,
+          "saturation": 0.05,
+          "shadows": 0,
+          "fade": 0,
+          "shoulder": 0.35,
+          "split": 0,
+          "glow": 0.06,
+          "halation": 0,
+          "vignette": 0.28,
+          "grain": 0,
+          "fringe": 0,
+          "sharpen": 0.3
+        }
+      },
+      "livePose": {
+        "position": [
+          0.37,
+          0.202,
+          0.164
+        ],
+        "target": [
+          1.22,
+          -0.207,
+          -0.17
+        ],
+        "fov": 82
+      },
+      "derived": {
+        "radius": 0.19,
+        "focusDepth": 0.19
+      }
+    },
+    {
+      "id": "live-4",
+      "live": 4,
+      "label": "PMC monitors",
+      "pose": {
+        "position": [
+          0.648,
+          0.344,
+          -0.017
+        ],
+        "target": [
+          1.626,
+          0.402,
+          -0.219
+        ],
+        "fov": 82
+      },
+      "pivot": {
+        "at": [
+          0.95,
+          0.356,
+          -0.071
+        ],
+        "set": true
+      },
+      "orbit": {
+        "mode": "sway",
+        "arc": [
+          -14,
+          14
+        ],
+        "speed": 3.5
+      },
+      "arrive": {
+        "fly": 2.1,
+        "rack": 1.1,
+        "from": "far"
+      },
+      "look": {
+        "preset": "showroom",
+        "lens": {
+          "on": true,
+          "fNumber": 2.4,
+          "isolation": 10,
+          "band": 0.078,
+          "focusShift": 0.018,
+          "highlights": 0.4,
+          "blades": 0,
+          "squeeze": 1
+        },
+        "light": {
+          "on": false,
+          "room": 0.5,
+          "pool": 0.538,
+          "soft": 0.6,
+          "lift": 0.1,
+          "warmth": 0.3
+        },
+        "grade": {
+          "exposure": 0,
+          "contrast": 0.1,
+          "warmth": 0,
+          "tint": 0,
+          "saturation": 0.05,
+          "shadows": 0,
+          "fade": 0,
+          "shoulder": 0.35,
+          "split": 0,
+          "glow": 0.06,
+          "halation": 0,
+          "vignette": 0.28,
+          "grain": 0,
+          "fringe": 0,
+          "sharpen": 0.3
+        }
+      },
+      "livePose": {
+        "position": [
+          0.633,
+          0.333,
+          0.005
+        ],
+        "target": [
+          1.63,
+          0.4,
+          0.034
+        ],
+        "fov": 82
+      },
+      "derived": {
+        "radius": 0.307,
+        "focusDepth": 0.307
+      }
+    },
+    {
+      "id": "live-5",
+      "live": 5,
+      "label": "Wurli",
+      "pose": {
+        "position": [
+          -0.377,
+          0.196,
+          -0.221
+        ],
+        "target": [
+          -0.161,
+          -0.128,
+          -1.142
+        ],
+        "fov": 93
+      },
+      "pivot": {
+        "at": [
+          -0.312,
+          0.089,
+          -0.569
+        ],
+        "set": true
+      },
+      "orbit": {
+        "mode": "sway",
+        "arc": [
+          -14,
+          14
+        ],
+        "speed": 3.5
+      },
+      "arrive": {
+        "fly": 2.1,
+        "rack": 1.1,
+        "from": "far"
+      },
+      "look": {
+        "preset": "own",
+        "lens": {
+          "on": true,
+          "fNumber": 2.4,
+          "isolation": 10,
+          "band": 0.145,
+          "focusShift": 0.01,
+          "highlights": 0.4,
+          "blades": 0,
+          "squeeze": 1
+        },
+        "light": {
+          "on": false,
+          "room": 0.5,
+          "pool": 0.581,
+          "soft": 0.6,
+          "lift": 0.1,
+          "warmth": 0.3
+        },
+        "grade": {
+          "exposure": 0,
+          "contrast": 0.1,
+          "warmth": 0,
+          "tint": 0,
+          "saturation": 0.05,
+          "shadows": 0,
+          "fade": 0,
+          "shoulder": 0.35,
+          "split": 0,
+          "glow": 0.06,
+          "halation": 0,
+          "vignette": 0.28,
+          "grain": 0,
+          "fringe": 0,
+          "sharpen": 0.3
+        }
+      },
+      "livePose": {
+        "position": [
+          -0.298,
+          0.173,
+          -0.245
+        ],
+        "target": [
+          -0.341,
+          -0.066,
+          -1.215
+        ],
+        "fov": 93
+      },
+      "derived": {
+        "radius": 0.37,
+        "focusDepth": 0.369
+      }
+    },
+    {
+      "id": "live-6",
+      "live": 6,
+      "label": "Lounge",
+      "pose": {
+        "position": [
+          0.042,
+          0.27,
+          0.323
+        ],
+        "target": [
+          -0.863,
+          -0.027,
+          0.018
+        ],
+        "fov": 93
+      },
+      "pivot": {
+        "at": [
+          -0.627,
+          0.016,
+          0.107
+        ],
+        "set": true
+      },
+      "orbit": {
+        "mode": "sway",
+        "arc": [
+          -16,
+          16
+        ],
+        "speed": 2.8
+      },
+      "arrive": {
+        "fly": 2.1,
+        "rack": 1.1,
+        "from": "far"
+      },
+      "look": {
+        "preset": "own",
+        "lens": {
+          "on": false,
+          "fNumber": 2.4,
+          "isolation": 10,
+          "band": 0.348,
+          "focusShift": -0.303,
+          "highlights": 0.4,
+          "blades": 0,
+          "squeeze": 1
+        },
+        "light": {
+          "on": false,
+          "room": 0.5,
+          "pool": 1.312,
+          "soft": 0.6,
+          "lift": 0.1,
+          "warmth": 0.3
+        },
+        "grade": {
+          "exposure": 0,
+          "contrast": 0.1,
+          "warmth": 0,
+          "tint": 0,
+          "saturation": 0.05,
+          "shadows": 0,
+          "fade": 0,
+          "shoulder": 0.35,
+          "split": 0,
+          "glow": 0.06,
+          "halation": 0,
+          "vignette": 0.28,
+          "grain": 0,
+          "fringe": 0,
+          "sharpen": 0.3
+        }
+      },
+      "livePose": {
+        "position": [
+          0.092,
+          0.158,
+          0.244
+        ],
+        "target": [
+          -0.883,
+          0.001,
+          0.089
+        ],
+        "fov": 93
+      },
+      "derived": {
+        "radius": 0.747,
+        "focusDepth": 0.747
+      }
+    }
+  ],
+  "savedAt": "2026-12-23T02:36:10.332Z"
+}

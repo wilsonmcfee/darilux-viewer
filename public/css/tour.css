@@ -1,0 +1,288 @@
+/* ============================================================
+   ELEGANCE TOUR — the studio window's default layout on desktop
+   ------------------------------------------------------------
+   Tokens, type and the window itself come from site.css; this
+   sheet only describes the tour layer and the Free roam switch.
+
+   The window has two modes, set on the panel as data-mode:
+     tour  the scan on the left two thirds, the rail of points down
+           the right third. The canvas still runs the full width:
+           the rail sits ON the scene, over a frosted gradient that
+           deepens to the shell colour at the right edge.
+     roam  the walking layout: hero buttons, HUD, click-to-look.
+
+   One number ties the layout to the camera: --rail. tour-mode.js
+   uses the same fraction as the orbit aim (−1/3 of the half-width),
+   because the tour poses are authored with the right third left
+   clear for the rail. Change one and change the other.
+   ============================================================ */
+
+.panel{
+  --rail:33.333%;        /* must match RAIL in tour-mode.js */
+  --veil:54%;            /* how far left the frost reaches */
+  --dot:11px;
+  --halo:9px;            /* room either side of the line for the active dot's ring */
+  --node-h:40px;
+  --node-gap:18px;
+  --line:rgb(var(--cream) / .22);
+  --switch-h:34px;       /* the Free roam switch, bottom right */
+}
+
+/* ---- what belongs to which mode ------------------------------------------- */
+
+.panel:not([data-mode="tour"]) .tour-veil,
+.panel:not([data-mode="tour"]) .tour-rail{ display:none }
+
+.panel[data-mode="tour"] .heroes,
+.panel[data-mode="tour"] .hero-card,
+.panel[data-mode="tour"] .look-cta,
+.panel[data-mode="tour"] .look-hint,
+.panel[data-mode="tour"] .iris,
+.panel[data-mode="tour"] [data-action="reset"]{ display:none }
+
+/* the HUD moves to the top left: the top right is the rail's head */
+.panel[data-mode="tour"] .hud{ right:auto; left:12px; justify-content:flex-start }
+.panel[data-mode="tour"] .rooms{ top:52px }
+
+/* the gate's words and the loader centre in the two thirds the rail leaves */
+.panel[data-mode="tour"] .gate-body{ margin-right:var(--rail) }
+.panel[data-mode="tour"] .loader{ left:calc((100% - var(--rail)) / 2) }
+
+/* in roam, the hero card rises clear of the switch it shares the corner with */
+.panel[data-tour="yes"]:not([data-mode="tour"]) .hero-card{ bottom:calc(var(--switch-h) + 22px) }
+
+/* ---- the frost: the right third of the SCENE, blurred and dropped to the
+        shell colour. A mask ramps it in from nothing, so there is no edge
+        anywhere — the room simply loses focus on its way to the margin. ---- */
+
+.tour-veil{
+  position:absolute; inset:0 0 0 auto; width:var(--veil); pointer-events:none;
+  -webkit-backdrop-filter:blur(28px) saturate(.72) brightness(.46);
+  backdrop-filter:blur(28px) saturate(.72) brightness(.46);
+  -webkit-mask-image:linear-gradient(to right, rgb(0 0 0 / 0) 0%, rgb(0 0 0 / .2) 20%, rgb(0 0 0 / .8) 44%, #000 64%);
+  mask-image:linear-gradient(to right, rgb(0 0 0 / 0) 0%, rgb(0 0 0 / .2) 20%, rgb(0 0 0 / .8) 44%, #000 64%);
+  opacity:0; transition:opacity .9s ease;
+}
+.panel[data-state="inside"] .tour-veil,
+.panel[data-state="gate"] .tour-veil{ opacity:1 }
+/* the dark the frost settles into — same ramp, so the two move as one */
+.tour-veil::after{
+  content:''; position:absolute; inset:0;
+  background:linear-gradient(to right, rgb(20 16 12 / 0) 0%, rgb(20 16 12 / .46) 44%, rgb(20 16 12 / .93) 100%);
+}
+
+/* ---- the rail ----------------------------------------------------------- */
+
+.tour-rail{
+  position:absolute; inset:0 0 0 auto; width:var(--rail);
+  display:flex; flex-direction:column;
+  /* the bottom keeps clear of the Free roam switch */
+  padding:clamp(18px, 2.6vh, 30px) clamp(20px, 2.4vw, 34px) calc(var(--switch-h) + 26px) 0;
+  overflow:hidden; color:rgb(var(--cream));
+  opacity:0; transform:translateX(12px);
+  transition:opacity .8s ease .15s, transform 1s cubic-bezier(.2,.85,.15,1) .15s;
+  /* the last of the legibility, and the cheapest: it costs the frost nothing, so the rail can
+     keep sitting ON the room rather than on a panel laid over it */
+  text-shadow:0 1px 12px rgb(20 16 12 / .85), 0 0 2px rgb(20 16 12 / .5);
+}
+/* The column centres in what is left under the head -- but SAFE centring, so a rail too short for
+   its points falls back to the top and scrolls, where centred overflow would put the first point
+   above the frame with no way to reach it. */
+.tour-points-wrap{
+  flex:1 1 auto; min-height:0; display:flex; flex-direction:column;
+  justify-content:safe center;
+  overflow-y:auto; scrollbar-width:none;
+  /* the active dot's ring reaches past the line; without this the clip cuts it */
+  padding-left:var(--halo);
+}
+.tour-points-wrap::-webkit-scrollbar{ display:none }
+.panel[data-state="inside"] .tour-rail{ opacity:1; transform:none }
+/* before the scan is in, the rail is already there and already legible -- what the tour IS reads
+   from the gate, rather than appearing only once it has been paid for */
+.panel:not([data-state="inside"]) .tour-rail{ opacity:.45; transform:none; pointer-events:none }
+
+/* head: the play button, then the tour's name */
+.tour-head{ display:flex; align-items:center; gap:12px; flex:none; }
+.tour-title{
+  margin:0; font-family:var(--display); font-weight:400;
+  font-size:clamp(19px, 1.65vw, 25px); line-height:1.15; letter-spacing:-.005em;
+  color:rgb(var(--cream) / .94);
+}
+
+/* the play button doubles as the dwell clock: the ring fills over the seconds
+   a point is held, so the tour's pace is visible rather than guessed at */
+.tour-play{
+  appearance:none; -webkit-appearance:none; margin:0; padding:0; cursor:pointer;
+  position:relative; flex:none; width:34px; height:34px; border-radius:50%;
+  display:grid; place-items:center;
+  background:rgb(20 16 12 / .5); border:1px solid rgb(var(--cream) / .26);
+  color:rgb(var(--cream) / .9);
+  transition:color .25s ease, border-color .25s ease, background-color .25s ease, transform .35s cubic-bezier(.2,.85,.15,1);
+}
+.tour-play:hover{ color:rgb(var(--cream)); border-color:var(--accent); background:rgb(184 57 46 / .8); transform:scale(1.06) }
+.tour-play svg{ position:absolute; inset:-1px; width:calc(100% + 2px); height:calc(100% + 2px); transform:rotate(-90deg); }
+.tour-play circle{ fill:none; stroke-width:1.5; }
+.tour-play .tour-play-arc{
+  stroke:var(--accent); stroke-linecap:round;
+  stroke-dasharray:var(--circumference, 104); stroke-dashoffset:var(--circumference, 104);
+  opacity:0;
+}
+.tour-play.is-counting .tour-play-arc{ opacity:1 }
+.tour-play-glyph{ display:block; width:11px; height:11px; position:relative; }
+/* a triangle, cut from a square with a clip path so it can morph to the pause bars */
+.tour-play-glyph::before, .tour-play-glyph::after{
+  content:''; position:absolute; inset:0; background:currentColor;
+  transition:clip-path .35s cubic-bezier(.2,.85,.15,1), opacity .25s ease;
+}
+.tour-play-glyph::before{ clip-path:polygon(12% 0, 100% 50%, 12% 100%); }
+.tour-play-glyph::after{ opacity:0; clip-path:polygon(0 0, 32% 0, 32% 100%, 0 100%); }
+.tour-play.is-playing .tour-play-glyph::before{ clip-path:polygon(68% 0, 100% 0, 100% 100%, 68% 100%); }
+.tour-play.is-playing .tour-play-glyph::after{ opacity:1 }
+
+/* ---- the points --------------------------------------------------------- */
+
+/* Centred by the wrapper, so a card opening pushes the nodes apart from the middle out
+   rather than shoving the whole list downward: the respacing reads as the list making room. */
+.tour-points{
+  list-style:none; margin:0; padding:0; position:relative; flex:none;
+  display:flex; flex-direction:column; gap:var(--node-gap);
+}
+
+.tour-point{ position:relative; scroll-margin-block:14px }
+/* The line is drawn in SEGMENTS, one per point, each running from its own dot down to the next.
+   It stops at the last dot however tall that point has grown, stretches on its own as a card
+   opens under it, and a dot filled with the shell colour sits ON it like a bead on a thread. */
+.tour-point:not(:last-child)::before{
+  content:''; position:absolute; width:1px; background:var(--line);
+  left:calc(var(--dot) / 2 - 0.5px);
+  top:calc(var(--node-h) / 2); height:calc(100% + var(--node-gap));
+}
+
+.tour-node{
+  appearance:none; -webkit-appearance:none; border:0; background:none; padding:0; margin:0;
+  cursor:pointer; width:100%; height:var(--node-h); position:relative;
+  display:flex; align-items:center; gap:14px; text-align:left;
+  color:rgb(var(--cream) / .62);
+  font-family:var(--display); font-weight:400; font-size:clamp(15px, 1.3vw, 19px);
+  letter-spacing:-.003em; line-height:1;
+  transition:color .3s ease;
+}
+.tour-node:hover{ color:rgb(var(--cream) / .95) }
+.tour-point.is-active .tour-node{ color:rgb(var(--cream)) }
+
+.tour-dot{
+  flex:none; width:var(--dot); height:var(--dot); border-radius:50%;
+  background:var(--shell); border:1.5px solid rgb(var(--cream) / .38);
+  box-shadow:0 0 0 0 rgb(184 57 46 / .35);
+  transition:background-color .4s ease, border-color .4s ease, box-shadow .55s ease, transform .5s cubic-bezier(.2,.85,.15,1);
+}
+.tour-node:hover .tour-dot{ border-color:rgb(var(--cream) / .8) }
+.tour-point.is-active .tour-dot{
+  background:var(--accent); border-color:var(--accent);
+  box-shadow:0 0 0 5px rgb(184 57 46 / .22);
+  transform:scale(1.14);
+}
+/* visited, but not the one you are on: lit enough to read as ground covered */
+.tour-point.is-seen .tour-dot{ border-color:rgb(184 57 46 / .75) }
+
+/* ---- the card: opens in the rail, between its node and the next ---------- */
+
+/* 0fr -> 1fr is the whole respacing trick: the row has no height until it has
+   one, and everything below slides down on the same curve. */
+.tour-card{
+  margin-left:calc(var(--dot) + 14px);
+  display:grid; grid-template-rows:0fr;
+  transition:grid-template-rows .62s cubic-bezier(.2,.85,.15,1), margin-top .62s cubic-bezier(.2,.85,.15,1);
+  margin-top:0;
+}
+.tour-point.is-open .tour-card{ grid-template-rows:1fr; margin-top:12px; }
+.tour-card-inner{ overflow:hidden; min-height:0; }
+.tour-card-body{
+  padding:14px 16px 15px; border-radius:10px;
+  background:rgb(20 16 12 / .5);
+  border:1px solid rgb(var(--cream) / .16);
+  opacity:0; transform:translateY(-7px);
+  transition:opacity .4s ease, transform .5s cubic-bezier(.2,.85,.15,1);
+}
+.tour-point.is-open .tour-card-body{
+  opacity:1; transform:none;
+  transition:opacity .55s ease .22s, transform .7s cubic-bezier(.2,.85,.15,1) .18s;
+}
+.tour-card-blurb{
+  margin:0; font-family:var(--ui); font-size:11.5px; font-weight:400; line-height:1.62;
+  color:rgb(var(--cream) / .84);
+}
+.tour-card-specs{
+  margin:13px 0 0; padding:12px 0 0; border-top:1px solid rgb(var(--cream) / .16);
+  display:grid; grid-template-columns:auto 1fr; gap:5px 14px;
+  font-family:var(--ui); font-size:10px; line-height:1.4;
+}
+.tour-card-specs dt{ letter-spacing:.14em; text-transform:uppercase; color:rgb(var(--cream) / .5); }
+.tour-card-specs dd{ margin:0; color:rgb(var(--cream) / .88); }
+
+/* ---- the Free roam switch: bottom right, in both modes ------------------- */
+
+.mode-switch{
+  appearance:none; -webkit-appearance:none; margin:0; cursor:pointer; border-radius:999px;
+  position:absolute; right:12px; bottom:12px; height:var(--switch-h); z-index:2;
+  display:inline-flex; align-items:center; gap:10px; padding:0 8px 0 14px;
+  font-family:var(--ui); font-size:10px; font-weight:500; letter-spacing:.16em; text-transform:uppercase; line-height:1;
+  color:rgb(var(--cream) / .86);
+  background:rgb(20 16 12 / .62); border:1px solid rgb(var(--cream) / .2);
+  -webkit-backdrop-filter:blur(8px); backdrop-filter:blur(8px);
+  transition:color .2s ease, border-color .2s ease, opacity .4s ease, visibility 0s linear .4s;
+}
+.mode-switch[hidden]{ display:none }
+.mode-switch:hover, .mode-switch:focus-visible{ color:rgb(var(--cream)); border-color:var(--accent) }
+/* the track and its knob: off is the tour, on is free roam */
+.mode-switch-track{
+  position:relative; width:30px; height:18px; border-radius:999px; flex:none;
+  background:rgb(var(--cream) / .14); border:1px solid rgb(var(--cream) / .28);
+  transition:background-color .3s ease, border-color .3s ease;
+}
+.mode-switch-track::after{
+  content:''; position:absolute; top:2px; left:2px; width:12px; height:12px; border-radius:50%;
+  background:rgb(var(--cream) / .85);
+  transition:transform .35s cubic-bezier(.2,.85,.15,1);
+}
+.mode-switch[aria-checked="true"] .mode-switch-track{ background:var(--accent); border-color:var(--accent) }
+.mode-switch[aria-checked="true"] .mode-switch-track::after{ transform:translateX(12px); background:rgb(var(--cream)) }
+/* out of the way while a room loads, and while the mouse is the head */
+.panel[data-state="loading"] .mode-switch,
+.panel.is-locked[data-state="inside"] .mode-switch{ opacity:0; visibility:hidden; pointer-events:none }
+
+/* ---- a short window tightens the column before it starts scrolling -------- */
+
+@media (max-height:840px){
+  .panel{ --node-h:34px; --node-gap:13px; }
+  .tour-card-blurb{ font-size:11px; line-height:1.55 }
+}
+@media (max-width:1100px){
+  .panel{ --node-h:30px; --node-gap:10px; }
+  .tour-rail{ padding-top:12px }
+  .tour-card-blurb{ font-size:10.5px; line-height:1.5 }
+  .tour-card-body{ padding:11px 12px 12px }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .tour-rail, .tour-card, .tour-card-body, .tour-dot, .tour-play, .tour-veil, .mode-switch-track::after{ transition-duration:.01ms !important }
+}
+
+/* ---- the photograph: a point's authored look, drawn over the scan (js/recapture.js) ---- */
+
+.panel .viewer-photo{ pointer-events:none }
+.panel .viewer-photo[hidden]{ display:none }
+/* the room just left, until the gate has closed over it */
+.panel .viewer-still{ pointer-events:none }
+
+.tour-card-caption{
+  margin:0 0 7px; font-family:var(--ui); font-size:10px; font-weight:500; line-height:1.4;
+  letter-spacing:.06em; color:rgb(var(--cream) / .56);
+}
+.tour-card-caption:last-child{ margin-bottom:0 }
+
+/* the studio's other rooms close the list: a ring in the accent where a point has a dot, since choosing
+   one goes through a door rather than across the room */
+.tour-door .tour-dot{ border-color:rgb(184 57 46 / .9) }
+.tour-door .tour-node:hover .tour-dot{ background:var(--accent); border-color:var(--accent) }
+.panel[data-mode="tour"] .rooms{ display:none }

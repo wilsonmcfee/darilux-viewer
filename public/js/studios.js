@@ -168,6 +168,137 @@ export const STUDIOS = [
                 pose: { position: [0.092, 0.158, 0.244], target: [-0.883, 0.001, 0.089], fov: 93 }
             }
         ],
+        // ---- Elegance tour: the window's default layout (tour-mode.js) ----------------------
+        // The desktop tour view: a rail of points down the right third of the frame, each one
+        // a close-up the camera locks onto and arcs slowly around. Data only — tour-mode.js reads
+        // this and knows nothing else about Studio B.
+        //
+        //   title   the name at the head of the rail
+        //   points  in the order the play button walks them
+        //
+        // Per point:
+        //   label   the name beside the node on the rail
+        //   pose    the framing, authored exactly as a hero pose is (?author, press C). These
+        //           seven ARE the hero poses above, plus `start` as "Room", so the tour ships
+        //           against framings that have been seen in the viewer rather than guessed.
+        //           The tour frame IS the studio window, 4:3 and uncropped, and the rail lies
+        //           over the right third of it -- the space these poses already leave clear.
+        //           So a framing that reads well in the window reads well in the tour, and a
+        //           point whose subject drifts under the rail wants re-authoring, not a knob.
+        //   blurb   the paragraph in the card
+        //   specs   optional rows under a rule: [{ label, value }]
+        //   orbit   the lock that engages when the fly-in lands:
+        //     aim     where the subject sits ACROSS the frame, as a fraction of the half-width
+        //             from the centre: -1 the left edge, 0 the axis, +1 the right. It moves the
+        //             orbit pivot, never the framing. The default, -0.333, is the middle of the
+        //             two thirds the rail does not cover, which is where a pose authored for
+        //             this layout puts its subject; set it per point when one sits off that.
+        //     radius  how far ahead of the camera the subject is along that aim, in world
+        //             units. Aim says which way the pivot lies, radius says how far -- and
+        //             together they are what makes the idle motion read as the OBJECT turning
+        //             rather than the room sliding past it. Every radius below is MEASURED
+        //             off the splat, not guessed: a ray from the pose through the aim point,
+        //             the splat centres within ~2 degrees of it collected, and the median
+        //             distance taken, so the pivot lands just inside the surface the camera
+        //             is pointed at. The old default of 1 is the distance the pose bench
+        //             happens to write its target at, which for this room put the pivot a
+        //             good metre and a half BEHIND the piece -- the object swung across the
+        //             frame instead of turning. Re-measure whenever a pose moves:
+        //             __tourRadii() in the console prints the whole set, paste-ready.
+        //     pivot   [x, y, z] instead of aim and radius, once the subject has a measured
+        //             point. It wins over both.
+        //     arc     yaw the visitor may drag through, degrees either side of the landing
+        //             yaw, and asymmetric is the point: [-30, 6] keeps a piece backed against
+        //             a wall off the wall side. Default [-14, 14]. The edges are elastic, not
+        //             hard — a drag past one compresses and springs back.
+        //     speed   idle sway, degrees per second. Default 3.5, which is slower than it
+        //             sounds: at ±14° a full swing takes about eight seconds.
+        //     mode    'sway' (default) | 'spin' (full turntable) | 'none' (hold still)
+        //     amplitude  idle-sway half-width. Defaults to half the arc, so resting motion is
+        //             gentler than what dragging allows.
+        //
+        // THE COPY IS PLACEHOLDER. Where a line says something about the room it is taken from
+        // the notes above in this file; everywhere else it says so. No gear provenance has
+        // been invented — fill `blurb` and `specs` from the studio's own equipment list.
+        tour: {
+            title: 'Studio B · Tour',
+            // Synthetic recapture (pipeline stage 5a): the lens every point is shot through once
+            // its fly-in lands -- see js/dof.js. Carried over from the lens tool's Studio B heroes
+            // (C:\3dgs-assets\studio-b-dof\public\heroes.json): f/2, isolation 8, focus band 0.2,
+            // at the scale that look was dialled in at, 0.235 units per metre. That is the same
+            // scan's units (this frame IS that scan's), but deliberately not metric: the metric
+            // figure is ~0.342 (1 unit ~ 2.92 m), which would make the blur shallower. Each point's
+            // `lensMm` is the lens tool's for the matching hero: it sizes the pupil, not the framing
+            // (the tour poses are framed wider, ~18 mm). Focus is each point's measured orbit
+            // radius. Monitors has no lens-tool hero, so it takes the default lens (its framing's).
+            // `lens: false` stays all-sharp. PROTOTYPE values: tune with __lens() on a point.
+            lens: { fNumber: 2, isolation: 8, band: 0.2, unitsPerMetre: 0.235 },
+            points: [
+                {
+                    label: 'Room',
+                    // the studio's own opening shot, so the tour starts where the window does
+                    pose: { position: [-0.49, 0.274, 0.948], target: [-0.123, 0.159, 0.025], fov: 82 },
+                    blurb: 'The opening framing, from the lounge corner — the one spot where the whole room reads at once: the Wurli, the seating, the console under its monitors, and the upright across from it.',
+                    // the overview stays sharp: there is no one subject to pull focus onto
+                    lens: false,
+                    orbit: { arc: [-18, 18], speed: 2.6, radius: 1.576 }
+                },
+                {
+                    label: 'Boston Upright',
+                    lens: { lensMm: 31 },   // the lens tool's hero
+                    pose: { position: [0.19, 0.26, 0.159], target: [0.261, -0.001, 1.122], fov: 89 },
+                    blurb: 'The upright, across the room from the console.',
+                    orbit: { radius: 0.413 }
+                },
+                {
+                    label: 'Hazelrigg',
+                    lens: { lensMm: 61 },   // the lens tool's hero
+                    pose: { position: [0.42, 0.173, 0.314], target: [1.155, -0.503, 0.254], fov: 89 },
+                    blurb: 'Placeholder copy — replace with the studio’s own words for this point.',
+                    orbit: { radius: 0.251 }
+                },
+                {
+                    label: 'Outboard',
+                    lens: { lensMm: 54 },   // the lens tool's hero
+                    pose: { position: [0.37, 0.202, 0.164], target: [1.22, -0.207, -0.17], fov: 82 },
+                    blurb: 'Placeholder copy — replace with the studio’s own words for this point.',
+                    orbit: { radius: 0.214 }
+                },
+                {
+                    label: 'Monitors',
+                    pose: { position: [0.633, 0.333, 0.005], target: [1.63, 0.4, 0.034] },
+                    blurb: 'Placeholder copy — replace with the studio’s own words for this point.',
+                    specs: [
+                        // the one pair the scan names: the badge reads PMC, and the tour's own
+                        // framing shows them standing on the floor against the corner, not
+                        // soffit-mounted as an earlier draft of this block claimed.
+                        { label: 'Make', value: 'PMC' },
+                        { label: 'Position', value: 'Free-standing' }
+                    ],
+                    orbit: { radius: 0.34 }
+                },
+                {
+                    label: 'Wurli',
+                    lens: { lensMm: 57 },   // the lens tool's hero
+                    pose: { position: [-0.298, 0.173, -0.245], target: [-0.341, -0.066, -1.215], fov: 93 },
+                    // Will's own line from the tour mockup
+                    blurb: 'Specialty designed grey Wurlitzer — a quick place to come out with some ideas, or spice up your sound.',
+                    specs: [
+                        // placeholders, straight off the mockup: fill them from the gear list
+                        { label: 'Year', value: '19xx' },
+                        { label: 'Make', value: '—' }
+                    ],
+                    orbit: { radius: 0.35 }
+                },
+                {
+                    label: 'Lounge',
+                    lens: { lensMm: 27 },   // the lens tool's hero
+                    pose: { position: [0.092, 0.158, 0.244], target: [-0.883, 0.001, 0.089], fov: 93 },
+                    blurb: 'The seating end of the room, looking back across it.',
+                    orbit: { arc: [-16, 16], speed: 2.8, radius: 0.907 }
+                }
+            ]
+        },
         // No walk block on purpose: gauge.txt reports "metric 0", so this scan has no
         // known scale and both eyeHeight and unitsPerMetre would be invented. It gets one
         // when a measured dimension pins the scale.
@@ -362,7 +493,7 @@ export const STUDIOS = [
             { pose: { position: [0.6, 2.0, 0.0], target: [-2.536, 1.1, -1.314] } },
             { pose: { position: [-0.6, 1.5, 0.3], target: [-1.18, 1.3, 1.683] } }
         ],
-        // Elegance tour (tour.html) data, ready for when the tour lands. Orbit radii were
+        // Elegance tour data (tour-mode.js): the window opens on this tour. Orbit radii were
         // measured off the splat with the tour's own __tourRadii method (run offline against the
         // source PLY, as a streamed build may keep no centre buffer).
         // THE COPY IS PLACEHOLDER: fill `blurb` and `specs` from the studio's own words.
