@@ -13,7 +13,7 @@ const SCENES = process.env.SCENES_DIR || 'C:/dev/darilux/pipeline/scenes/jftr';
 export const BOOTHS = [
     { studio: 'a', path: 'splats/studio-a/booth', start: { position: [-0.8, 1.6, -1.2], target: [0.8, 1.05, 0.9] }, fov: 103 },
     { studio: 'b', path: 'splats/studio-b/booth', start: { position: [0.55, 1.55, -1.2], target: [-0.25, 1.05, 1] }, fov: 103 },
-    { studio: 'c', path: 'splats/studio-c/booth-v2', start: { position: [0.55, 1.55, -1.2], target: [-0.25, 1.05, 1] }, fov: 103 }
+    { studio: 'c', path: 'splats/studio-c/booth-v3', start: { position: [0.55, 1.55, -1.2], target: [-0.25, 1.05, 1] }, fov: 103 }
 ].map((b) => ({ ...b, id: `${b.studio}-booth`, web: join(SCENES, `studio-${b.studio}-booth`, 'web') }));
 
 const roomOf = ({ path, start, fov }) => ({

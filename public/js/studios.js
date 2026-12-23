@@ -428,12 +428,15 @@ export const STUDIOS = [
                 // the booth's own clips. Built with splat-transform 3.10.2, the pipeline's pinned converter
                 // (SOG v2 chunks), 4 LODs: 989,812 gaussians, then 50 / 25 / 10 % of that. 38.6 MB in 41 files.
                 // The window held only reflections, so it is cut to an empty portal. Replaces the first booth
-                // scan (mirrored from SuperSplat), in its own folder so a cached chunk of that can't mix in.
-                src: 'splats/studio-c/booth-v2/lod-meta.json',
+                // scan (mirrored from SuperSplat).
+                // v3: a shadow on the back wall and the trim below it, stored in the scan and seen only from low down
+                // on the slat side, recoloured to the wall on both files; nothing moved, added or removed. Its own
+                // folder so a cached chunk of v2, which used the same file names, can't mix in.
+                src: 'splats/studio-c/booth-v3/lod-meta.json',
                 // phones and WebGL2: its own 600k training on the same images (Mobile_600k24k), same frame and
                 // trim, as one bundled SOG v2. 594,376 gaussians, 11.0 MB, SH3.
-                srcMobile: 'splats/studio-c/booth-v2/mobile.sog',
-                poster: 'splats/studio-c/booth-v2/poster.webp',
+                srcMobile: 'splats/studio-c/booth-v3/mobile.sog',
+                poster: 'splats/studio-c/booth-v3/poster.webp',
                 // Metric, floor at y = 0, default rotation. Scale taken from the connector panel, letter paper and the block courses;
                 // not checked against the layout drawing. Full record: the pipeline's
                 // scenes/jftr/studio-c-booth/scene.json. `start` is where Free roam and phones begin; the
