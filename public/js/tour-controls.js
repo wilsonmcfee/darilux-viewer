@@ -18,6 +18,8 @@
 // It stands in for WalkControls, so it speaks the same small vocabulary the Viewer reads:
 // position / yaw / pitch, update(dt), and the setPose / flyTo / reset / getPose calls.
 
+import { offsetAt } from './room-bounds.js';
+
 const DEG = Math.PI / 180;
 
 // Hero-to-hero flight. Longer than the window's 1.6 s: the tour's moves cross the room with the
@@ -45,6 +47,8 @@ const ZOOM_BLEND = 7;           // how fast the radius eases onto where the whee
 export const easeInOutCubic = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
 
 const shortestAngle = (from, to) => ((((to - from) % 360) + 540) % 360) - 180;
+const FLIGHT_SAMPLES = 72;      // points a flight's path is checked at before it starts
+
 const lerp = (a, b, k) => a + (b - a) * k;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
@@ -109,6 +113,26 @@ function stateFromPose(pose, orbit = {}, fovDeg = 90, defaultAim = 0) {
     };
 }
 
+// where the eye stands for an orbit state
+function eyeOf(s, yaw = s.yaw, pitch = s.pitch, radius = s.radius) {
+    const y = yaw * DEG, p = pitch * DEG;
+    const flat = Math.cos(p) * radius;
+    return [s.pivot[0] + Math.sin(y) * flat, s.pivot[1] - Math.sin(p) * radius, s.pivot[2] + Math.cos(y) * flat];
+}
+
+// The state a fraction k along a flight. The aim travels with it too, so a point framed tight and one
+// framed wide hand the subject over to each other instead of snapping on arrival.
+function between(a, b, yawDelta, k) {
+    return {
+        pivot: a.pivot.map((v, i) => lerp(v, b.pivot[i], k)),
+        radius: lerp(a.radius, b.radius, k),
+        yaw: a.yaw + yawDelta * k,
+        pitch: lerp(a.pitch, b.pitch, k),
+        aimYaw: lerp(a.aimYaw, b.aimYaw, k),
+        aimPitch: lerp(a.aimPitch, b.aimPitch, k)
+    };
+}
+
 const cloneState = (s) => ({
     pivot: [...s.pivot], radius: s.radius, yaw: s.yaw, pitch: s.pitch,
     aimYaw: s.aimYaw, aimPitch: s.aimPitch
@@ -150,6 +174,9 @@ export class TourControls {
     _drag = null;
     _idle = 0;
     _wantRadius = null;
+    _room = null;           // RoomBounds: the air the camera may occupy; null for no limit
+    _bend = null;           // offsets that carry the flight in progress round whatever is in its way
+    _off = [0, 0, 0];
 
     constructor(surface) {
         this.surface = surface;
@@ -186,6 +213,17 @@ export class TourControls {
 
     // ---- framing ------------------------------------------------------------------------------
 
+    // The room's measured edges (room-bounds.js), or null for none. They arrive with the scan, so a
+    // point may already be framed: its arc is measured again.
+    setRoom(room) {
+        this._room = room ?? null;
+        this._bend = null;
+        if (this._lock) {
+            Object.assign(this._s, cloneState(this._lock.landing));
+            this._fence();
+        }
+    }
+
     // called by Viewer.load(); `bounds` and `walk` belong to the walking viewer and are ignored
     setPose(start) {
         this._home = start;
@@ -206,13 +244,25 @@ export class TourControls {
 
     flyTo(pose, seconds = FLY_SECONDS) {
         const goal = this._state(pose);
-        this._flight = {
-            from: cloneState(this._s),
-            goal,
-            yawDelta: shortestAngle(this._s.yaw, goal.yaw),
-            t: 0,
-            seconds: Math.max(seconds, 0.001)
-        };
+        const from = cloneState(this._s);
+        const yawDelta = shortestAngle(this._s.yaw, goal.yaw);
+        this._bend = null;
+        if (this._room) {
+            // The arc is chosen for how it looks, and knows nothing of what stands in the room. Walk it
+            // through first, from where the eye really is, and bend it round anything in the way.
+            // (a camera held off its arc, by a wall or a flight cut short, hands that gap back early on)
+            const start = eyeOf(from), gap = start.map((v, a) => this.position[a] - v);
+            const lead = Array.from({ length: FLIGHT_SAMPLES + 1 }, (_, i) => {
+                const t = Math.max(0, 1 - (2 * i) / FLIGHT_SAMPLES), e = t * t * (3 - 2 * t);
+                return gap.map((v) => v * e);
+            });
+            const bend = this._room.bend(lead.map((o, i) =>
+                eyeOf(between(from, goal, yawDelta, i / FLIGHT_SAMPLES)).map((v, a) => v + o[a])));
+            if (bend || Math.hypot(...gap) > 1e-6) {
+                this._bend = lead.map((o, i) => o.map((v, a) => v + (bend ? bend[i][a] : 0)));
+            }
+        }
+        this._flight = { from, goal, yawDelta, t: 0, seconds: Math.max(seconds, 0.001) };
         this._lock = null;
         this._drag = null;
         this._wantRadius = null;
@@ -221,6 +271,7 @@ export class TourControls {
     jumpTo(pose) {
         this._s = this._state(pose);
         this._flight = null;
+        this._bend = null;
         this._drag = null;
         this._wantRadius = null;
         this._engage();
@@ -232,6 +283,7 @@ export class TourControls {
         this._armed = null;
         this._lock = null;
         this._flight = null;
+        this._bend = null;
         this._drag = null;
         this._wantRadius = null;
         this._s = this._state(this._home);
@@ -286,17 +338,12 @@ export class TourControls {
             f.t = Math.min(1, f.t + dt / f.seconds);
             const k = easeInOutCubic(f.t);
             const a = f.from, b = f.goal;
-            for (let i = 0; i < 3; i++) this._s.pivot[i] = lerp(a.pivot[i], b.pivot[i], k);
-            this._s.radius = lerp(a.radius, b.radius, k);
-            this._s.yaw = a.yaw + f.yawDelta * k;
-            this._s.pitch = lerp(a.pitch, b.pitch, k);
-            // the aim travels with the flight too, so a point framed tight and one framed wide
-            // hand the subject over to each other instead of snapping on arrival
-            this._s.aimYaw = lerp(a.aimYaw, b.aimYaw, k);
-            this._s.aimPitch = lerp(a.aimPitch, b.aimPitch, k);
+            this._s = between(a, b, f.yawDelta, k);
+            this._off = offsetAt(this._bend, k, this._off);
             this._apply();
             if (f.t >= 1) {
                 this._flight = null;
+                this._bend = null;
                 this._engage();
                 this.onArrive?.();
             }
@@ -348,50 +395,123 @@ export class TourControls {
         const raw = o.arc ?? DEFAULT_ORBIT.arc;
         const lo = Math.min(raw[0], raw[1]);
         const hi = Math.max(raw[0], raw[1]);
-        // The idle window is half the arc and centred on the LANDING yaw, not on the middle of the
-        // arc, so the authored framing is always part of the resting motion. Where that falls
-        // outside a one-sided arc, SHIFT it in rather than shrink it -- it keeps its width.
-        const half = Math.min(o.amplitude ?? (hi - lo) / 4, (hi - lo) / 2);
-        let sLo = -half, sHi = half;
-        if (sLo < lo) { sHi += lo - sLo; sLo = lo; }
-        if (sHi > hi) { sLo -= sHi - hi; sHi = hi; }
         this._lock = {
             mode: o.mode ?? 'sway',
             speed: o.speed ?? DEFAULT_ORBIT.speed,
             ease: o.ease ?? DEFAULT_ORBIT.ease,
             dir: o.direction === -1 || o.direction === 'left' ? -1 : 1,
-            centerYaw: this._s.yaw,
-            yawMin: lo,
-            yawMax: hi,
-            swayMin: Math.max(sLo, lo),
-            swayMax: Math.min(sHi, hi),
-            pitchMin: Math.max(this._s.pitch - PITCH_BAND, PITCH_FLOOR),
-            pitchMax: Math.min(this._s.pitch + PITCH_BAND, PITCH_CEIL),
-            rMin: this._s.radius * ZOOM_IN,
-            rMax: this._s.radius * ZOOM_OUT
+            amplitude: o.amplitude ?? (hi - lo) / 4,
+            landing: cloneState(this._s),
+            arc: [lo, hi],
+            centerYaw: this._s.yaw
         };
+        this._fence();
         this._idle = 0;
+    }
+
+    // The live limits of a point: the authored arc, pitch band and zoom, each cut back to what stays
+    // inside the room from its landing view. The elastic give past an edge is cut back with it, so a
+    // drag still meets something soft and never something solid.
+    _fence() {
+        const l = this._lock, s = l.landing, room = this._room;
+        let [lo, hi] = l.arc;
+        l.giveMin = l.giveMax = SOFT_OVERSHOOT;
+        l.pitchGiveMin = l.pitchGiveMax = SOFT_OVERSHOOT * 0.6;
+        l.pitchMin = Math.max(s.pitch - PITCH_BAND, PITCH_FLOOR);
+        l.pitchMax = Math.min(s.pitch + PITCH_BAND, PITCH_CEIL);
+        l.rMin = s.radius * ZOOM_IN;
+        l.rMax = s.radius * ZOOM_OUT;
+        l.least = 0;
+        l.good = { yaw: s.yaw, pitch: s.pitch, radius: s.radius };
+        if (room) {
+            // an authored view is the author's call, however close it stands: it sets its own limit
+            l.least = Math.min(0, room.distanceAt(...eyeOf(s)) - 1e-3);
+            // [edge, give] for a turn from 0 to `end` that may overshoot by `give`
+            const cut = (end, give, at) => {
+                const sign = Math.sign(end);
+                if (!sign) return [end, give];
+                const got = Math.abs(room.reach(end + sign * give, at, l.least));
+                if (got >= Math.abs(end) + give - 1e-6) return [end, give];
+                const soft = Math.min(give, got / 2);
+                return [sign * (got - soft), soft];
+            };
+            const turn = (d) => eyeOf(s, s.yaw + d);
+            const tilt = (d) => eyeOf(s, s.yaw, s.pitch + d);
+            if (l.mode !== 'spin') {
+                if (lo < 0) [lo, l.giveMin] = cut(lo, l.giveMin, turn);
+                if (hi > 0) [hi, l.giveMax] = cut(hi, l.giveMax, turn);
+            }
+            let d;
+            [d, l.pitchGiveMin] = cut(Math.min(l.pitchMin - s.pitch, 0), l.pitchGiveMin, tilt);
+            l.pitchMin = s.pitch + d;
+            [d, l.pitchGiveMax] = cut(Math.max(l.pitchMax - s.pitch, 0), l.pitchGiveMax, tilt);
+            l.pitchMax = s.pitch + d;
+            const zoom = (dr) => eyeOf(s, s.yaw, s.pitch, s.radius + dr);
+            l.rMin = s.radius + room.reach(l.rMin - s.radius, zoom, l.least);
+            l.rMax = s.radius + room.reach(l.rMax - s.radius, zoom, l.least);
+        }
+        // The idle window is half the arc and centred on the LANDING yaw, not on the middle of the
+        // arc, so the authored framing is always part of the resting motion. Where that falls
+        // outside a one-sided arc, SHIFT it in rather than shrink it -- it keeps its width.
+        const half = Math.min(l.amplitude, (hi - lo) / 2);
+        let sLo = -half, sHi = half;
+        if (sLo < lo) { sHi += lo - sLo; sLo = lo; }
+        if (sHi > hi) { sLo -= sHi - hi; sHi = hi; }
+        l.yawMin = lo;
+        l.yawMax = hi;
+        l.swayMin = Math.max(sLo, lo);
+        l.swayMax = Math.min(sHi, hi);
     }
 
     _apply() {
         const l = this._lock;
         if (l && l.mode !== 'spin') {
-            const held = soften(shortestAngle(l.centerYaw, this._s.yaw), l.yawMin, l.yawMax, SOFT_OVERSHOOT);
+            const turned = shortestAngle(l.centerYaw, this._s.yaw);
+            const held = soften(turned, l.yawMin, l.yawMax, turned > 0 ? l.giveMax : l.giveMin);
             this._s.yaw = l.centerYaw + held;
         }
         if (l) {
-            this._s.pitch = soften(this._s.pitch, l.pitchMin, l.pitchMax, SOFT_OVERSHOOT * 0.6);
+            this._s.pitch = soften(this._s.pitch, l.pitchMin, l.pitchMax, this._s.pitch > l.pitchMax ? l.pitchGiveMax : l.pitchGiveMin);
             this._s.radius = clamp(this._s.radius, l.rMin, l.rMax);
         }
         // the orbit angles put the eye on its circle round the pivot; the aim offset turns the
         // head back to the authored framing, so the subject holds its place in the frame
-        const y = this._s.yaw * DEG, p = this._s.pitch * DEG;
-        const flat = Math.cos(p) * this._s.radius;
-        this.position[0] = this._s.pivot[0] + Math.sin(y) * flat;
-        this.position[1] = this._s.pivot[1] - Math.sin(p) * this._s.radius;
-        this.position[2] = this._s.pivot[2] + Math.cos(y) * flat;
+        if (l && this._room) this._inside();
+        let eye = eyeOf(this._s);
+        if (this._flight) eye = eye.map((v, i) => v + this._off[i]);
+        for (let i = 0; i < 3; i++) this.position[i] = eye[i];
         this.yaw = this._s.yaw - this._s.aimYaw;
         this.pitch = this._s.pitch - this._s.aimPitch;
+    }
+
+    // The last word on where the camera may be. The limits in _fence() are each measured alone; a drag
+    // to the end of the arc, tilted and zoomed out, can still reach a corner none of them saw. There the
+    // camera stops at the edge and slides: each of turn, tilt and zoom goes as far as it can by itself
+    // from the last good view, so it never jumps and never sticks while there is a way along.
+    _inside() {
+        const s = this._s, l = this._lock, room = this._room, ok = l.good;
+        const clear = (t) => room.distanceAt(...eyeOf(s, t.yaw, t.pitch, t.radius)) >= l.least;
+        const goal = { yaw: s.yaw, pitch: s.pitch, radius: s.radius };
+        if (!clear(goal)) {
+            const now = { ...ok };
+            for (const axis of ['yaw', 'pitch', 'radius']) {
+                const from = now[axis], by = goal[axis] - from;
+                if (!by) continue;
+                let k = 0, stop = 1;
+                for (let n = 1; n <= 4 && stop === 1; n++) {
+                    if (clear({ ...now, [axis]: from + (by * n) / 4 })) k = n / 4; else stop = n / 4;
+                }
+                if (k < 1) for (let n = 0; n < 7; n++) {
+                    const mid = (k + stop) / 2;
+                    if (clear({ ...now, [axis]: from + by * mid })) k = mid; else stop = mid;
+                }
+                now[axis] = from + by * k;
+                if (k < 1 && axis === 'yaw' && !this._drag) l.dir = by > 0 ? -1 : 1;     // the sway turns back here
+                if (k < 1 && axis === 'radius') this._wantRadius = null;
+            }
+            Object.assign(s, now);
+        }
+        l.good = { yaw: s.yaw, pitch: s.pitch, radius: s.radius };
     }
 
     // ---- input ---------------------------------------------------------------------------------
@@ -440,4 +560,34 @@ export class TourControls {
         this._idle = 0;
         this.onInteract?.();
     };
+}
+
+// What a point will really get in its room, for an authoring page: is its view inside, and how much of
+// the swing, tilt and zoom it asks for is allowed there? It lands a camera of its own on the point and
+// reads the limits off it, so the answer cannot drift from what a visitor meets.
+//
+//   room   RoomBounds (room-bounds.js), or null: everything asked for is allowed
+//   aim    the rig's defaultAim, for a point with no pivot of its own
+//
+// Angles are degrees from the authored view, radius is in world units, clearance is metres to the edge
+// of where a camera may be (negative: outside). `trimmed` names what the room cut back.
+export function checkView(room, pose, orbit = {}, { fov = 90, aim = 0 } = {}) {
+    const land = (r) => {
+        const rig = new TourControls({ addEventListener() {} });
+        rig.defaultAim = aim;
+        rig.setRoom(r);
+        rig.arm(orbit, pose.fov ?? fov);
+        rig.jumpTo(pose);
+        const l = rig._lock, s = l.landing;
+        return {
+            arc: [l.yawMin, l.yawMax],
+            sway: [l.swayMin, l.swayMax],
+            pitch: [l.pitchMin - s.pitch, l.pitchMax - s.pitch],
+            radius: [l.rMin, l.rMax]
+        };
+    };
+    const asked = land(null), got = room ? land(room) : asked;
+    const clearance = room ? room.distanceAt(...pose.position) : Infinity;
+    const trimmed = ['arc', 'pitch', 'radius'].filter((k) => got[k].some((v, i) => Math.abs(v - asked[k][i]) > 1e-3));
+    return { inside: clearance >= 0, clearance, ...got, asked, trimmed };
 }

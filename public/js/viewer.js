@@ -5,6 +5,7 @@
 import * as pc from 'playcanvas';
 import { WalkControls, FLY_SECONDS, easeInOutCubic } from './walk-controls.js';
 import { TourControls } from './tour-controls.js';
+import { loadBounds } from './room-bounds.js';
 import { Recapture } from './recapture.js';
 
 const SHELL = new pc.Color(0x14 / 255, 0x10 / 255, 0x0c / 255);
@@ -315,6 +316,10 @@ export class Viewer {
         for (const rig of Object.values(this.rigs)) rig.setPose(studio.start, studio.bounds ?? null, studio.walk ?? null);
 
         const cancelled = () => this.asset !== asset;
+        // the room's measured edges: a small file, in hand long before the scan is
+        const fenced = loadBounds(studio).then((room) => {
+            if (!cancelled()) for (const rig of Object.values(this.rigs)) rig.setRoom(room);
+        });
         this._opening = true;
 
         return new Promise((resolve, reject) => {
@@ -338,7 +343,7 @@ export class Viewer {
                 const finish = () => {
                     this._cancelReady?.();
                     this._opening = false;
-                    if (!cancelled()) resolve();
+                    if (!cancelled()) fenced.then(resolve);
                 };
                 const onReady = (cam, layer, ready, loading) => {
                     if (ready && loading === 0) finish();
