@@ -5,6 +5,7 @@
 //             served from this site; absolute URLs need CORS enabled on their host.
 //   srcMobile optional lighter scan for phones and WebGL2 (e.g. the same splats with
 //             --filter-harmonics 0); ?lite=1 / ?full=1 force one or the other for testing.
+//   srcUltralight optional smaller scan still, loaded in srcMobile's place on phones.
 //   poster    optional still shown in the window before the visitor clicks in.
 //   start     where the visitor stands and what they face, in metres, Y-up.
 //
@@ -28,7 +29,9 @@
 //   heroes    optional authored views, shown as numbered buttons (and keys 1–9) that glide the
 //             camera there: [{ label?, pose: { position, target, fov? } }]. A hero with a
 //             `description` also opens a card on arrival: `label` is its title, plus optional
-//             `caption` (the small line under it) and `icon` ('speaker'). A hero's `pose.fov`
+//             `caption` (the small line under it) and `icon` ('speaker'). `brief` says the same in
+//             one sentence, two at most, for the card on a phone, where every line covers some of
+//             the view; `name` is what its menu calls a hero with no `label`. A hero's `pose.fov`
 //             overrides the studio's `fov` for that framing and eases in along the fly-in —
 //             a close subject usually wants a tighter one than the room does. It holds until
 //             the next hero or Reset view, and the full-screen phone view keeps its own
@@ -66,6 +69,7 @@ export const STUDIOS = [
                 // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame, trim
                 // and window cut, as one bundled SOG v2. 985,443 gaussians, 16.8 MB, SH3.
                 srcMobile: 'splats/studio-a/combined-v2/studio-a-mobile.sog',
+                srcUltralight: 'splats/studio-a/ultralight-v1/studio-a-ultralight.sog',
                 // rendered from `start` in the 4:3 window at fov 103
                 poster: 'splats/studio-a/combined-v2/poster.webp',
                 // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
@@ -82,18 +86,21 @@ export const STUDIOS = [
                         caption: 'Set into the front wall',
                         icon: 'speaker',
                         description: `A pair of PMC mains built into the front wall, angled in towards the chair with the screen between them. Their amplifiers sit in timber-framed bays just below. The desk stays low enough to keep the line from speaker to listener clear.`,
+                        brief: 'A pair of PMC mains built into the front wall, angled in towards the chair.',
                         pose: { position: [0.1, 1.62, -0.05], target: [2.4, 1.45, 0.05], fov: 90 }
                     },
                     {
                         label: 'Outboard',
                         caption: 'Tube-Tech, Universal Audio, API',
                         description: `The analogue chain, racked into the desk within reach of the chair: a Tube-Tech CL 1B and a Universal Audio 1176LN for compression, with four channels of API preamp above them. A level can be set by hand while the take is still running.`,
+                        brief: 'A Tube-Tech CL 1B, a Universal Audio 1176LN and four channels of API preamp, racked into the desk.',
                         pose: { position: [0.12, 1.3, 0.75], target: [0.8, 0.68, 1.09], fov: 82 }
                     },
                     {
                         label: 'Lounge',
                         caption: 'Room for everyone to listen',
                         description: `A deep sofa runs along the back wall and turns the corner, with three stools on the rug in front. It faces the mains across the whole room, so the people who came to listen hear the mix from a proper seat and stay out of the engineer's way.`,
+                        brief: 'A deep sofa along the back wall, facing the mains across the whole room.',
                         pose: { position: [-0.6, 1.5, 0.9], target: [-3.0, 0.35, 0.35] }
                     }
                 ]
@@ -144,6 +151,7 @@ export const STUDIOS = [
                 // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame, trim
                 // and window cut, as one bundled SOG v2. 994,093 gaussians, 16.7 MB, SH3.
                 srcMobile: 'splats/studio-b/combined-v2/studio-b-mobile.sog',
+                srcUltralight: 'splats/studio-b/ultralight-v1/studio-b-ultralight.sog',
                 // rendered from `start` in the 4:3 window at fov 82
                 poster: 'splats/studio-b/combined-v2/poster.webp',
                 // Record: pipeline scripts/commands-studio-b.md, 2026-12-22.
@@ -164,18 +172,21 @@ export const STUDIOS = [
                         label: 'Boston Upright',
                         caption: 'An acoustic piano, at the desk',
                         description: `An acoustic piano in the control room, not down the hall in the live space. A part can be found, tried and kept without anyone moving rooms or re-patching — which is usually the difference between an idea that makes the record and one that gets talked about and forgotten.`,
+                        brief: 'An acoustic piano in the control room, so a part can be tried and kept without changing rooms.',
                         pose: { position: [0.19, 0.26, 0.159], target: [0.261, -0.001, 1.122], fov: 89 }
                     },
                     {
                         label: 'Hazelrigg',
                         caption: 'Hand-built outboard, within reach',
                         description: `A pair of Hazelrigg Industries units racked at arm's length of the chair, not shut away in a machine room. That placement is the point: gear like this earns its keep when someone reaches over and moves a knob while the take is running, and hears what it did.`,
+                        brief: 'A pair of Hazelrigg Industries units, racked at arm’s length of the chair.',
                         pose: { position: [0.42, 0.173, 0.314], target: [1.155, -0.503, 0.254], fov: 89 }
                     },
                     {
                         label: 'Outboard',
                         caption: 'The rack beside the chair',
                         description: `The rest of the chain, stacked where it can be reached without standing up — dynamics, equalisation and conversion in one rack. Everything here is a decision made on the way in, committed to the take, rather than a plugin reached for a fortnight later.`,
+                        brief: 'Dynamics, equalisation and conversion in one rack, reached without standing up.',
                         pose: { position: [0.37, 0.202, 0.164], target: [1.22, -0.207, -0.17], fov: 82 }
                     },
                     {
@@ -184,18 +195,21 @@ export const STUDIOS = [
                         label: 'PMC monitors',
                         caption: 'Mains flush to the front wall',
                         description: `A pair of PMC mains set into the front wall, the baffle finishing flush with the acoustic treatment so the speaker and the wall read as one surface. The chair sits on the centre line between them — the one position in the room where the stereo image is true, and the position every decision gets made from.`,
+                        brief: 'A pair of PMC mains set flush into the front wall, with the chair on the centre line between them.',
                         pose: { position: [0.633, 0.333, 0.005], target: [1.63, 0.4, 0.034] }
                     },
                     {
                         label: 'Wurli',
                         caption: 'Reeds and pickups, not a sample',
                         description: `A Wurlitzer on its legs against the treatment, pedal down, left out where someone can just sit at it. Struck reeds and a pickup rather than a sample library: it drifts a little against itself and bites when you lean on it, which is the whole reason to keep a real one in the room.`,
+                        brief: 'A real Wurlitzer, left out where anyone can sit down at it.',
                         pose: { position: [-0.298, 0.173, -0.245], target: [-0.341, -0.066, -1.215], fov: 93 }
                     },
                     {
                         label: 'Lounge',
                         caption: 'Where the room gets listened to',
                         description: `The far end of the room, away from the desk. Sessions run long, and a good number of the decisions that matter get made by someone sitting back here with their hands nowhere near the faders — the distance is where a mix stops being a set of moves and starts being a record.`,
+                        brief: 'The far end of the room, away from the desk, where a mix starts being a record.',
                         pose: { position: [0.092, 0.158, 0.244], target: [-0.883, 0.001, 0.089], fov: 93 }
                     }
                 ],
@@ -381,6 +395,7 @@ export const STUDIOS = [
                 // phones and WebGL2: its own 1M training on the same images (Sharp_Mobile_1M30k), same frame,
                 // trim and window cut, as one bundled SOG v2. 990,154 gaussians, 16.6 MB, SH3.
                 srcMobile: 'splats/studio-c/control/combined-v2/studio-c-mobile.sog',
+                srcUltralight: 'splats/studio-c/ultralight-v1/studio-c-ultralight.sog',
                 // rendered from `start` in the 4:3 window at fov 103
                 poster: 'splats/studio-c/control/combined-v2/poster.webp',
                 // Metric, floor at y = 0, default rotation. Same placement as the scan it replaces, raised
@@ -396,6 +411,7 @@ export const STUDIOS = [
                         label: 'Console',
                         caption: 'Two racks and a curved desk',
                         description: `A curved black desk with a sloped rack built into each side: the interfaces and patching on the left, the analogue chain on the right. The chair sits on the centre line, with the screen and both monitors square in front of it.`,
+                        brief: 'A curved black desk with a sloped rack built into each side.',
                         pose: { position: [-0.65, 1.5, -0.02], target: [1.1, 0.78, 0.06], fov: 90 }
                     },
                     {
@@ -403,24 +419,28 @@ export const STUDIOS = [
                         caption: 'A PMC pair, over the racks',
                         icon: 'speaker',
                         description: `A pair of PMC monitors on stands behind the racks, turned in towards the chair. Two tall strips of light frame the treated wall between them, so the speakers and the screen hold the attention.`,
+                        brief: 'A pair of PMC monitors on stands behind the racks, turned in towards the chair.',
                         pose: { position: [-0.35, 1.42, 0.02], target: [1.6, 1.22, 0.1], fov: 80 }
                     },
                     {
                         label: 'Outboard',
                         caption: 'Universal Audio, Tube-Tech',
                         description: `The analogue chain on the right of the desk, tilted up towards the chair: a Universal Audio 1176LN and a Tube-Tech CL 1B among it. Each can be set by hand without leaving the listening position.`,
+                        brief: 'The analogue chain, a Universal Audio 1176LN and a Tube-Tech CL 1B among it, tilted up towards the chair.',
                         pose: { position: [0.02, 1.3, 0.62], target: [0.82, 0.74, 0.9], fov: 66 }
                     },
                     {
                         label: 'Patchbay',
                         caption: 'Interfaces, patching and monitoring',
                         description: `The room's connections on the left of the desk: two Universal Audio Apollo interfaces, the patchbays below them, and a panel of microphone, instrument, USB and headphone sockets. A Grace monitor controller sits beside it, and the patch cables hang at the end.`,
+                        brief: 'Two Universal Audio Apollo interfaces and the patchbays, with a Grace monitor controller beside them.',
                         pose: { position: [0.0, 1.3, -0.72], target: [0.82, 0.72, -0.62], fov: 68 }
                     },
                     {
                         label: 'Lounge',
                         caption: 'A seat behind the desk',
                         description: `A brown leather sofa against the back wall, a deep armchair beside it and a glass-topped wicker table between them. Three pairs of headphones hang on the wall, ready for whoever sits down to listen.`,
+                        brief: 'A brown leather sofa and a deep armchair behind the desk, with headphones ready on the wall.',
                         pose: { position: [0.1, 1.45, -0.35], target: [-2.4, 0.5, 0.2], fov: 93 }
                     }
                 ]
@@ -472,6 +492,7 @@ export const STUDIOS = [
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
         // trim, as one bundled SOG v2. 1,002,991 gaussians, 16.9 MB, SH3.
         srcMobile: 'splats/studio-d/combined-v3/studio-d-mobile.sog',
+        srcUltralight: 'splats/studio-d/ultralight-v1/studio-d-ultralight.sog',
         // rendered from `start` in the 4:3 window at fov 100
         poster: 'splats/studio-d/combined-v3/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale comes from the 19-inch rack gear and
@@ -487,30 +508,35 @@ export const STUDIOS = [
                 caption: 'A PMC pair, on stands',
                 icon: 'speaker',
                 description: `A pair of PMC monitors on stands, turned in towards the chair with the screen between them. The walls around them are dark and treated from floor to ceiling, so the speakers and the screen are what hold the attention.`,
+                brief: 'A pair of PMC monitors on stands, turned in towards the chair with the screen between them.',
                 pose: { position: [-1.05, 1.45, 0.72], target: [1.0, 1.1, 0.78], fov: 90 }
             },
             {
                 label: 'Desk',
                 caption: 'Everything within one reach',
                 description: `A plain desk with only what a session needs on it: the monitor controller on the left, keyboard and mouse in the middle, and a small set of shortcut keys under the screen. The outboard rack stands at its right-hand edge.`,
+                brief: 'Only what a session needs: the monitor controller, a keyboard and mouse, and a few shortcut keys.',
                 pose: { position: [-0.75, 1.4, 0.6], target: [0.25, 0.55, 0.95], fov: 85 }
             },
             {
                 label: 'Outboard',
                 caption: 'BAE, Universal Audio, Tube-Tech',
                 description: `The analogue chain in one sloped rack beside the chair: a BAE preamp, a Universal Audio 1176LN and a Tube-Tech CL 1B. Each can be set by hand without leaving the listening position.`,
+                brief: 'A BAE preamp, a Universal Audio 1176LN and a Tube-Tech CL 1B in one sloped rack beside the chair.',
                 pose: { position: [-0.85, 1.3, 1.1], target: [0.03, 0.17, 2.07], fov: 74 }
             },
             {
                 label: 'Patchbay',
                 caption: 'Converters, monitoring and patching',
                 description: `The room's connections in one wooden rack: a Grace m905 for monitoring, two Universal Audio Apollo interfaces, an Aviom input module and the patchbays below them. The patch cables wait on top.`,
+                brief: 'A Grace m905, two Universal Audio Apollo interfaces and the patchbays, in one wooden rack.',
                 pose: { position: [-0.85, 0.95, 0.05], target: [0.15, 0.36, -0.36], fov: 74 }
             },
             {
                 label: 'Lounge',
                 caption: 'A seat behind the desk',
                 description: `A tufted black sofa against the back wall, with a rug and a low stool in front of it. It faces the monitors, so whoever comes to listen can hear the mix from a proper seat.`,
+                brief: 'A tufted black sofa against the back wall, facing the monitors.',
                 pose: { position: [-1.0, 1.5, 0.35], target: [-3.0, 0.4, 0.85] }
             }
         ]
@@ -540,6 +566,7 @@ export const STUDIOS = [
         // phones and WebGL2: its own 1M training on the same images (Mobile_1M30k), same frame and
         // trim, as one bundled SOG v2. 1,004,873 gaussians, 16.8 MB, SH3.
         srcMobile: 'splats/studio-e/combined-v3/studio-e-mobile.sog',
+        srcUltralight: 'splats/studio-e/ultralight-v1/studio-e-ultralight.sog',
         // rendered from `start` in the 4:3 window at fov 103
         poster: 'splats/studio-e/combined-v3/poster.webp',
         // Metric, floor at y = 0, default rotation. The scale was set by hand in SuperSplat and
@@ -555,11 +582,12 @@ export const STUDIOS = [
                 caption: 'PMC 6-2 · Immersive monitoring',
                 icon: 'speaker',
                 description: `Studio E's Atmos bed runs on PMC 6-2 monitors — a three-way active design PMC released in 2021, purpose-built for rooms where immersive mixes have to translate exactly. Twin 6" woofers, a 2" midrange, and a 1" tweeter are each driven by their own 400W Class-D amplifier, with PMC's ATL bass-loading holding tonal balance steady from quiet reference levels up to 109dB. The result: what you hear at the desk is what ships.`,
+                brief: 'Studio E’s Atmos bed runs on PMC 6-2 monitors, built for rooms where immersive mixes have to translate exactly.',
                 pose: { position: [-0.6, 1.35, 0.8], target: [1.45, 1.2, 0.8] }
             },
-            { pose: { position: [-1.1, 1.95, 0.0], target: [0.053, 0.75, 0.483] } },
-            { pose: { position: [0.6, 2.0, 0.0], target: [-2.536, 1.1, -1.314] } },
-            { pose: { position: [-0.6, 1.5, 0.3], target: [-1.18, 1.3, 1.683] } }
+            { name: 'Desk', pose: { position: [-1.1, 1.95, 0.0], target: [0.053, 0.75, 0.483] } },
+            { name: 'Lounge', pose: { position: [0.6, 2.0, 0.0], target: [-2.536, 1.1, -1.314] } },
+            { name: 'Headphones', pose: { position: [-0.6, 1.5, 0.3], target: [-1.18, 1.3, 1.683] } }
         ],
         // Elegance tour data (tour-mode.js): the window opens on this tour. Orbit radii were
         // measured off the splat with the tour's own __tourRadii method (run offline against the

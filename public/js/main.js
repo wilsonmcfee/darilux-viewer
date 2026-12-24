@@ -12,6 +12,7 @@
 import { STUDIOS } from './studios.js';
 import { TOUR_POINTS } from './tour-points.js';
 import { TourLayer, withAuthored } from './tour-mode.js';
+import { HeroMenu } from './hero-menu.js';
 
 const coarse = matchMedia('(pointer: coarse)').matches;
 // Phones enter rooms full screen: canvas, walk stick and an exit, nothing else.
@@ -46,9 +47,10 @@ const fullscreenBtn = panel.querySelector('[data-action="fullscreen"]');
 const lookHint = panel.querySelector('.look-hint');
 
 const modeSwitch = panel.querySelector('.mode-switch');
-const tour = new TourLayer(panel, { onRoom: (i) => switchRoom(i) });
-// The tour is composed for the 4:3 desktop window (the poses leave its right third to the rail),
-// so a phone, or a window narrow enough to turn the panel 4:5, walks instead.
+const tour = new TourLayer(panel, { onRoom: (i) => switchRoom(i), phone: IMMERSIVE });
+panel.classList.toggle('is-phone', IMMERSIVE);       // css/phone.css
+// The rail is composed for the 4:3 desktop window (the poses leave its right third to it), so a window
+// narrow enough to turn the panel 4:5 walks instead. A phone has its own layout for the tour, full screen.
 const wideEnough = matchMedia('(min-width: 721px)');
 let mode = 'roam';
 let wish = 'tour';          // what the visitor wants; `mode` is that, where the room has a tour to give
@@ -131,7 +133,7 @@ function setState(state) {
 // ---- tour or free roam ---------------------------------------------------------------------
 
 function tourAvailable() {
-    return !IMMERSIVE && wideEnough.matches && tour.available;
+    return (IMMERSIVE || wideEnough.matches) && tour.available;
 }
 
 // paints the current mode onto the panel; the CSS does the rest (see css/tour.css)
@@ -222,16 +224,18 @@ function hintFor(studio) {
     const n = studio?.heroes?.length ?? 0;
     if (!n) return HINT;
     const keys = n === 1 ? '1 for the hero view' : `1–${Math.min(n, 9)} hero views`;
-    return coarse ? `${HINT} · tap a number for a hero view` : `${HINT} · ${keys}`;
+    return coarse ? `${HINT} · tap the red point for hero views` : `${HINT} · ${keys}`;
 }
 
 // ---- hero views: numbered buttons that glide the camera to an authored pose -----------------
 
 const heroNav = panel.querySelector('.heroes');
+const heroMenu = IMMERSIVE ? new HeroMenu(heroNav, panel) : null;      // a phone folds them into one point
 
 function renderHeroes(studio) {
     const heroes = studio.heroes ?? [];
     heroNav.hidden = heroes.length === 0;
+    if (heroMenu) return heroMenu.render(heroes);
     heroNav.replaceChildren(...heroes.map((hero, i) => {
         const btn = document.createElement('button');
         btn.type = 'button';
@@ -247,6 +251,7 @@ function goToHero(i) {
     const hero = room()?.heroes?.[i];
     if (!hero || !viewer || panel.dataset.state !== 'inside') return;
     viewer.flyTo(hero.pose);
+    heroMenu?.mark(i);
     showCard(hero);
 }
 
@@ -268,13 +273,15 @@ function showCard(hero) {
     const sub = card.querySelector('.hero-card-sub');
     sub.textContent = hero.caption ?? '';
     sub.hidden = !hero.caption;
-    card.querySelector('.hero-card-desc').textContent = hero.description;
+    card.querySelector('.hero-card-desc').textContent = (IMMERSIVE && hero.brief) || hero.description;
     card.scrollTop = 0;
     card.classList.add('is-open');
+    panel.classList.add('has-view-card');       // on a phone it takes the place of the numbered list
 }
 
 function hideCard() {
     card.classList.remove('is-open');
+    panel.classList.remove('has-view-card');
 }
 
 // ---- rooms: a studio with several scanned spaces gets buttons to move between them ----------
@@ -420,7 +427,7 @@ async function loadRoom() {
             viewer = await viewerPromise;
             viewer.setActive(true);
             viewer.setImmersive(panel.classList.contains('is-immersive'));
-            viewer.onUserMove = hideCard;
+            viewer.onUserMove = () => { hideCard(); heroMenu?.mark(null); };
             tour.attach(viewer);
             tour.exposeHelpers();
             console.info(`Studio viewer: ${viewer.deviceType} renderer`);
@@ -486,7 +493,7 @@ panel.addEventListener('click', (e) => {
     const action = e.target.closest('[data-action]')?.dataset.action;
     if (action === 'mode') setMode(mode === 'tour' ? 'roam' : 'tour');
     if (action === 'look') lockPointer();
-    if (action === 'close-card') hideCard();
+    if (action === 'close-card' || (IMMERSIVE && e.target.closest('.hero-card'))) hideCard();
     if (action === 'reset') {
         hideCard();
         viewer?.resetView();

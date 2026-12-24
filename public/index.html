@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Studio Viewer — Darilux Studio</title>
 <meta name="description" content="Walk through photoreal 3D scans of the Just For The Record studios.">
 <link rel="icon" href="assets/darilux-logotype.svg" type="image/svg+xml">
@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500&display=swap">
 <link rel="stylesheet" href="css/site.css">
 <link rel="stylesheet" href="css/tour.css">
+<link rel="stylesheet" href="css/phone.css">
 <script type="importmap">
 { "imports": { "playcanvas": "https://cdn.jsdelivr.net/npm/playcanvas@2.22.3/build/playcanvas.min.mjs" } }
 </script>
@@ -107,7 +108,7 @@
       <button class="exit" type="button" data-action="leave" aria-label="Leave room">
         <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>
       </button>
-      <!-- tour <-> walking layout; shown only for a room with a tour, on a desktop-sized window -->
+      <!-- tour <-> walking layout; shown only for a room with a tour, on a phone or a desktop-sized window -->
       <button class="mode-switch" type="button" role="switch" aria-checked="false" data-action="mode" hidden>
         <span class="mode-switch-label">Free roam</span>
         <span class="mode-switch-track" aria-hidden="true"></span>

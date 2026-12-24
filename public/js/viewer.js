@@ -7,6 +7,7 @@ import { WalkControls, FLY_SECONDS, easeInOutCubic } from './walk-controls.js';
 import { TourControls, carried } from './tour-controls.js';
 import { loadBounds } from './room-bounds.js';
 import { Recapture } from './recapture.js';
+import { phoneFov, GlidingColour } from './phone.js';
 
 const SHELL = new pc.Color(0x14 / 255, 0x10 / 255, 0x0c / 255);
 const DEG = Math.PI / 180;
@@ -23,11 +24,13 @@ const params = new URLSearchParams(location.search);
 const FOV_OVERRIDE = Number(params.get('fov')) || null;
 // ?lite=1 / ?full=1 force a studio's `srcMobile` / `src` on any device, for A/B on a phone
 const LITE_OVERRIDE = params.has('lite') ? true : params.has('full') ? false : null;
+// A phone loads a room's 700K scan, where it has one. ?model=1m gives it the 1M one instead, and
+// ?model=ultralight gives the 700K one to anything else that loads the lighter scan.
+const MODEL = params.get('model');
 // SuperSplat re-bakes view-dependent colour every 0.2° of camera change, which a desktop shrugs
-// off. On a phone, across 1.5M SH3 gaussians, it is the lag: walking re-bakes nearly every frame.
-// The phone layout uses the Bluedio viewer's measured 30° instead (see its TEMPLATE.md).
+// off. On a phone it is too much to do whole, so there it is done a slice a frame (phone.js).
 const COLOR_UPDATE_DESKTOP = 0.2;
-const COLOR_UPDATE_PHONE = 30;
+const HAND_OVER = 0.8;          // seconds a phone's view takes to widen or narrow between the tour and free roam
 const AUTHOR = params.has('author');
 // Pixels drawn while a room is shown through authored looks, which draw it several times a frame. The
 // budget Hero Studio authors at; an ordinary screen's window is under it anyway.
@@ -62,6 +65,7 @@ export class Viewer {
     // (or a hero without one) hands it back. Null means "the studio's fov".
     _fov = null;
     _fovTween = null;
+    _hand = null;           // a phone's view on its way between the tour's and free roam's
 
     constructor(canvas, surface, device, { stick } = {}) {
         this.surface = surface;
@@ -117,10 +121,12 @@ export class Viewer {
             const c = this.controls;
             c.update(dt);
             if (this._fovTween) this._advanceFov(dt);
+            if (this._hand) this._advanceHand(dt);
             camera.setPosition(c.position[0], c.position[1], c.position[2]);
             camera.setEulerAngles(c.pitch, c.yaw, 0);
             // after the camera has moved, so the lens measures depth from where the frame is drawn
             if (this._opening) this.recapture.rescan();
+            if (this.colour.tick()) this.recapture.touch();     // a picture with old colour in it is not finished
             this.recapture.update(dt, this._active && this._visible);
             // back to full resolution once the last look has eased away; here and not later, because a
             // canvas resized after its frame is drawn shows a black one
@@ -130,6 +136,8 @@ export class Viewer {
         // Nothing is built, and nothing costs anything, until a room that has them is opened.
         this.recapture = new Recapture(app, camera, canvas);
         this.recapture.onEngage = () => this._updateRendering();
+        this.colour = new GlidingColour(app);
+        this.model = MODEL;
 
         this._resize = new ResizeObserver(() => this._fit());
         this._resize.observe(surface);
@@ -168,6 +176,8 @@ export class Viewer {
         prev.releaseLock();
         this.controls = next;
         this.rig = name;
+        // a phone sees free roam and each point through fields of view of their own: go over gently
+        if (this._immersive) this._hand = { from: this.camera.camera.fov, t: 0 };
         next.jumpTo(pose);
         next.setEnabled(!!enabled);
         this._fit();
@@ -178,6 +188,8 @@ export class Viewer {
     // is still down, and keep the picture inside the pixel budget they are drawn at.
     useLooks(on) {
         if (on) this.recapture.prepare();
+        // a phone starts from one lens sample and is given more as it shows it can carry them
+        if (on && this._immersive && !this._budget) this.recapture.live = 1;
         if (this._budget === !!on) return;
         this._budget = !!on;
         this._fit();
@@ -197,7 +209,9 @@ export class Viewer {
         this._immersive = on;
         this.rigs.walk.setLockable(!on);
         this.rigs.walk.speedScale = on ? MOBILE_SPEED_SCALE : 1;
-        this.app.scene.gsplat.colorUpdateAngle = on ? COLOR_UPDATE_PHONE : COLOR_UPDATE_DESKTOP;
+        this.colour.setOn(on);
+        this.recapture.phone = on;
+        if (!on) this.app.scene.gsplat.colorUpdateAngle = COLOR_UPDATE_DESKTOP;
         this._fit();
     }
 
@@ -222,11 +236,28 @@ export class Viewer {
             const cam = this.camera.camera;
             cam.fov = f.live;
             for (const rig of Object.values(this.rigs)) rig.mouseDegPerPx = 0.15 * cam.fov / 120;
-        }
+        } else if (this.rig === 'tour') this.camera.camera.fov = this._phoneView();
         if (f.t >= 1) {
             this._fovTween = null;
             this._fit();
         }
+        this.app.renderNextFrame = true;
+    }
+
+    // The full-screen phone view, in degrees up the screen: a point's own framing on the tour, the room's tall
+    // one in free roam, and never so wide across that a phone on its side goes fisheye.
+    _phoneView() {
+        const { clientWidth: w, clientHeight: h } = this.surface, room = FOV_OVERRIDE ?? this._studio?.mobileFov ?? MOBILE_FOV;
+        const want = this.rig === 'tour' ? phoneFov(this._fovTween?.live ?? this.fov, w, h, room) : room;
+        const fov = Math.min(want, 2 * Math.atan(Math.tan((MOBILE_MAX_HFOV * DEG) / 2) * (h / w)) / DEG);
+        return this._hand ? this._hand.from + (fov - this._hand.from) * easeInOutCubic(this._hand.t) : fov;
+    }
+
+    _advanceHand(dt) {
+        this._hand.t = Math.min(1, this._hand.t + Math.min(dt, 0.1) / HAND_OVER);
+        if (this._hand.t === 1) this._hand = null;
+        this.camera.camera.fov = this._phoneView();
+        if (!this._hand) this._fit();
         this.app.renderNextFrame = true;
     }
 
@@ -295,6 +326,7 @@ export class Viewer {
         const to = deg ?? null;
         if (!animate) {
             this._fovTween = null;
+            this._hand = null;
             this._fov = to;
             this._fit();
             this.app.renderNextFrame = true;
@@ -313,7 +345,9 @@ export class Viewer {
     load(studio, onProgress) {
         this.unload();
 
-        const url = (this.lite && studio.srcMobile) || studio.src;
+        const least = this.model ? this.model === 'ultralight' : this._immersive;
+        const small = (least && studio.srcUltralight) || studio.srcMobile;
+        const url = (this.lite && small) || studio.src;
         const filename = url.split('?')[0].split('/').pop();
         const asset = new pc.Asset(`${studio.id}/${filename}`, 'gsplat', { url, filename });
         this.asset = asset;
@@ -384,6 +418,8 @@ export class Viewer {
         this._leaveStill();
         this._cancelReady?.();
         this.recapture.close({ snap: true });
+        this.colour.drop();
+        this._hand = null;
         this._opening = false;
         for (const rig of Object.values(this.rigs)) {
             rig.setEnabled(false);
@@ -408,6 +444,7 @@ export class Viewer {
         const { photo, engaged } = this.recapture, shown = engaged && photo && !photo.hidden ? photo : this.canvas;
         // a WebGPU canvas only holds its picture in the task that drew it
         if (shown === this.canvas) this.app.render();
+        else this.recapture.darkroom.again?.();
         if (!shown.width || !shown.height) return;
         const still = document.createElement('canvas');
         still.className = 'viewer-still';
@@ -439,10 +476,7 @@ export class Viewer {
         const cam = this.camera.camera;
         let vfov;
         if (this._immersive) {
-            // vertical fov, unless that would push the horizontal span past the cap
-            const want = FOV_OVERRIDE ?? this._studio?.mobileFov ?? MOBILE_FOV;
-            const capped = 2 * Math.atan(Math.tan((MOBILE_MAX_HFOV * DEG) / 2) * (h / w)) / DEG;
-            vfov = Math.min(want, capped);
+            vfov = this._phoneView();
             cam.horizontalFov = false;
             cam.fov = vfov;
         } else {
