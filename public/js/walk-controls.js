@@ -433,7 +433,8 @@ export class WalkControls {
     }
 
     _onPointerDown = (e) => {
-        if (!this.enabled || e.target.closest('button')) return;
+        // where a drag looks, a touch on the card belongs to the card
+        if (!this.enabled || e.target.closest(this.lockable ? 'button' : 'button, .hero-card')) return;
         const touch = e.pointerType === 'touch';
         if (!touch && e.button !== 0) return;
         // desktop: a click takes the pointer; the mouse then looks until Esc

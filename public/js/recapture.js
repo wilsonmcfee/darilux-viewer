@@ -24,6 +24,7 @@
 
 import { Lens, apertureTan, aperturePoints, mmFromVfov } from './lens.js';
 import { Darkroom, NEUTRAL, mixGrade, mixPart } from './look.js';
+import { DeviceDarkroom } from './look-gpu.js';
 import * as pc from 'playcanvas';
 
 const DEG = Math.PI / 180;
@@ -34,6 +35,7 @@ const DEVELOP_AFTER = 0.16;              // seconds of stillness before it start
 const LET_GO = 0.25;                     // seconds a settled picture takes to give way to a moving one,
 const LET_GO_PIXELS = 3;                 // or this much travel, if that comes sooner
 const MOST = 7;                          // samples in a moving frame, at best
+const STEADY = 1 / 60;                   // the seconds a phone's frame may take: it gets no sample that would cost it one
 // The lens is authored in a 4:3 window. Its focal length is read off that shape whatever the window's is,
 // so full screen shows more or less of the same picture and never a different depth of field.
 const AUTHORED_ASPECT = 4 / 3;
@@ -52,6 +54,7 @@ export class Recapture {
     film = null;                         // the light and the grade on it now, or null for the plain scan
     live = 1;                            // lens samples in a moving frame; the governor moves it
     onEngage = null;                     // it has taken over the drawing, or handed it back
+    phone = false;                       // set before prepare(): develop on the device that draws, and hold the screen's own rate
 
     _goal = null;                        // the shot it is showing, or on its way to
     _fade = null;                        // the film on its way from one look to another
@@ -76,18 +79,7 @@ export class Recapture {
         if (this.lens) return;
         this.lens = new Lens(this.app, this.camera);
         this.live = this.app.graphicsDevice.isWebGPU ? 3 : 1;
-        const photo = document.createElement('canvas');
-        photo.className = 'viewer-photo';
-        photo.setAttribute('aria-hidden', 'true');
-        photo.hidden = true;
-        try {
-            this.darkroom = new Darkroom(photo);
-            this.canvas.after(photo);
-            this.photo = photo;
-        } catch (err) {
-            this.darkroom = null;
-            console.warn(`Studio viewer: no film look (${err.message}). The lens still works.`);
-        }
+        this._outfit();
         // Parts of the scan arrive after the camera has asked for them. `frame:ready` says whether the last
         // picture had them all, `frame:request` that more has come and the picture is out of date.
         const system = this.app.systems.gsplat;
@@ -95,6 +87,38 @@ export class Recapture {
         system.on('frame:request', () => this.touch());
         this.app.on('frameend', () => this._draw());
         this._timeScreen();
+    }
+
+    // The second canvas and what develops onto it. A phone with WebGPU does it on the device that drew the scan
+    // (look-gpu.js); everything else, and that phone if it cannot, through look.js.
+    _outfit(onDevice = this.phone && this.app.graphicsDevice.isWebGPU) {
+        const ways = [(c) => new Darkroom(c)];
+        if (onDevice) ways.unshift((c) => new DeviceDarkroom(c, this.app.graphicsDevice));
+        this.darkroom = null;
+        for (const way of ways) {
+            const photo = document.createElement('canvas');
+            photo.className = 'viewer-photo';
+            photo.setAttribute('aria-hidden', 'true');
+            photo.hidden = true;
+            try {
+                this.darkroom = way(photo);
+                this.canvas.after(photo);
+                this.photo = photo;
+                this.darkroom.trouble?.then((err) => err && this._replace(photo, err));
+                return;
+            } catch (err) {
+                console.warn(`Studio viewer: no film look (${err.message}). The lens still works.`);
+            }
+        }
+    }
+
+    _replace(photo, err) {
+        if (this.photo !== photo) return;
+        console.warn(`Studio viewer: the look goes through look.js (${err.message}).`);
+        this.darkroom.destroy();
+        photo.remove();
+        this._outfit(false);
+        this.touch();
     }
 
     // How often this screen can show a frame at all, taken before there is a scan to draw.
@@ -342,11 +366,15 @@ export class Recapture {
         this._avg = (this._avg ?? dt) * 0.92 + dt * 0.08;
         if ((this._slow = (this._slow ?? 0) + 1) < 24) return;
         const rest = Math.min(this._rest ?? 0, 0.05), now = performance.now(), most = now < (this._capUntil ?? 0) ? this._cap : MOST;
-        if (this._avg > Math.max(0.026, rest * 1.3) && this.live > 1) {
+        // A phone is judged by its frame rate alone, and told from the time a sample takes it whether two more
+        // would fit well inside a frame: finding out by trying would be a stutter every time.
+        const slow = this.phone ? STEADY * 1.25 : Math.max(0.026, rest * 1.3);
+        const room = !this.phone || (this._work ?? 1) * (this.live + 2) < STEADY * 0.55;
+        if (this._avg > slow && this.live > 1) {
             this._cap = this.live = Math.max(1, this.live - 2);
             this._capUntil = now + (this._hold = Math.min((this._hold ?? 5000) * 2, 160000));
             this._slow = 0;
-        } else if (this._avg < Math.max(0.0175, rest * 1.08) && this.live < most) {
+        } else if (room && this._avg < Math.max(0.0175, rest * 1.08) && this.live < most) {
             this.live = Math.min(most, this.live + 2);
             this._slow = 0;
         }
@@ -385,8 +413,11 @@ export class Recapture {
             this._n = n;
             if (dr.old) dr.old = this._old();
             dr.restart();
+            const began = performance.now();
             for (const p of this._points(n)) this._expose(p, n);
             this._print();
+            // how long a sample keeps the graphics device busy, where it can say (look-gpu.js)
+            if (this.phone) dr.finished?.().then(() => { this._work = (this._work ?? 0) * 0.9 + ((performance.now() - began) / 1000 / n) * (this._work ? 0.1 : 1); }, () => {});
             this._developed = 0;
             this._dirty = !!this._way || !!this._fade || dr.old > 0 || (!this._ready && this._still < 12);
             return;

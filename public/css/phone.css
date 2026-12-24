@@ -1,0 +1,221 @@
+/* ============================================================
+   PHONES — the studio window's touch layout, full screen
+   ------------------------------------------------------------
+   Everything here hangs off .is-phone, which main.js puts on the
+   panel for a touch device (or with ?mobile), so no rule below can
+   reach a desktop. .is-immersive comes and goes with full screen.
+
+   One corner, bottom right, under the right thumb, holds one thing
+   at a time: the list of points, or the card of the point just
+   chosen. The card or its x gives the list back; the camera does
+   not move for either. In free roam the corner is a single point:
+   it unfurls into the hero views, and their card takes its place.
+
+     top left      Free roam switch (and, roaming, the rooms)
+     top right     leave the room
+     bottom left   play the tour, or the walk stick
+     bottom right  list / card, or free roam's menu point / card
+   ============================================================ */
+
+.panel.is-phone{
+  --edge:14px;
+  --left:calc(var(--edge) + env(safe-area-inset-left));
+  --right:calc(var(--edge) + env(safe-area-inset-right));
+  --top:calc(var(--edge) + env(safe-area-inset-top));
+  --bottom:calc(var(--edge) + env(safe-area-inset-bottom));
+  --node-h:44px;         /* a fingertip */
+  --node-gap:0px;
+  --glass:rgb(20 16 12 / .86);       /* no blur behind anything over a moving scan: a phone pays for it every frame */
+}
+
+/* the page now reaches under a notch, so that the room can; its text does not (nothing at all on a desktop) */
+.wrap{ width:min(var(--page), 100% - 32px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)) }
+
+/* the cover, before the room is entered: only the picture and the words */
+.panel.is-phone .tour-veil,
+.panel.is-phone[data-mode]:not([data-state="inside"]) .tour-rail,
+.panel.is-phone:not([data-state="inside"]) .mode-switch{ display:none }
+.panel.is-phone[data-mode="tour"] .gate-body{ margin-right:0 }
+.panel.is-phone[data-mode="tour"] .loader{ left:50% }
+
+/* ---- the tour ------------------------------------------------------------ */
+
+.panel.is-phone[data-mode="tour"] .tour-rail{
+  inset:0; width:auto; padding:0; display:block; overflow:visible;
+  transform:none; pointer-events:none;       /* only what is in it can be touched: the rest is the room */
+}
+.panel.is-phone[data-mode="tour"] .stick{ display:none }
+
+/* a corner of shade for the list to be read on, whatever the room is doing behind it */
+.panel.is-phone .tour-rail::before{
+  content:''; position:absolute; right:0; bottom:0; width:min(420px, 100%); height:min(72%, 560px);
+  background:radial-gradient(farthest-side at 100% 100%, rgb(20 16 12 / .86), rgb(20 16 12 / .66) 46%, rgb(20 16 12 / .28) 76%, rgb(20 16 12 / 0));
+  transition:opacity .4s ease;
+}
+.panel.is-phone.has-card .tour-rail::before{ opacity:.55 }
+
+/* the list: names to the left of the line, the line at the edge, so the thumb covers the dots and not the words */
+.panel.is-phone .tour-points-wrap{
+  position:absolute; right:calc(var(--right) - 6px); bottom:var(--bottom);
+  max-width:calc(100% - 96px); max-height:min(420px, 100% - 150px);
+  display:block; overflow-y:auto; padding:0;
+  pointer-events:auto; touch-action:pan-y; overscroll-behavior:contain;
+  transition:opacity .35s ease .12s, visibility 0s linear .12s;
+}
+.panel.is-phone.has-card .tour-points-wrap{ opacity:0; visibility:hidden; transition:opacity .22s ease, visibility 0s linear .22s }
+.panel.is-phone .tour-point{ scroll-margin-block:0 }
+.panel.is-phone .tour-point:not(:last-child)::before{ left:auto; right:calc(12px + var(--dot) / 2 - .5px) }
+.panel.is-phone .tour-node{
+  flex-direction:row-reverse; justify-content:flex-start; gap:13px; padding:0 12px 0 20px; text-align:right;
+  font-size:18px; color:rgb(var(--cream) / .8);
+  -webkit-tap-highlight-color:transparent; touch-action:manipulation;
+}
+.panel.is-phone .tour-node:active{ color:rgb(var(--cream)) }
+
+/* the play button keeps its own corner, so it is there with the list and with a card */
+.panel.is-phone .tour-head{ position:absolute; left:var(--left); bottom:var(--bottom); pointer-events:auto }
+.panel.is-phone .tour-title{ display:none }
+.panel.is-phone .tour-play{ width:46px; height:46px; background:rgb(20 16 12 / .6); touch-action:manipulation }
+.panel.is-phone .tour-play-glyph{ width:13px; height:13px }
+
+/* ---- the card, in the list's place ---------------------------------------- */
+
+.panel.is-phone .tour-sheet,
+.panel.is-immersive .hero-card{
+  position:absolute; left:auto; right:var(--right); bottom:var(--bottom);
+  margin:0; box-sizing:border-box; overflow-y:auto; scrollbar-width:none; outline:none; cursor:pointer;
+  color:rgb(var(--cream)); background:var(--glass); border:1px solid rgb(var(--cream) / .18); border-radius:14px;
+  -webkit-backdrop-filter:none; backdrop-filter:none; text-shadow:none;
+  touch-action:pan-y; overscroll-behavior:contain; -webkit-tap-highlight-color:transparent;
+}
+.tour-sheet::-webkit-scrollbar{ display:none }
+.panel.is-phone .tour-sheet{
+  /* leaves the play button its corner */
+  width:min(320px, 100% - var(--left) - var(--right) - 56px); max-height:min(56%, 400px); padding:17px 18px 18px;
+  opacity:0; visibility:hidden; transform:translateY(10px); pointer-events:none;
+  transition:opacity .22s ease, transform .3s ease, visibility 0s linear .22s;
+}
+.panel.is-phone.has-card .tour-sheet{
+  opacity:1; visibility:visible; transform:none; pointer-events:auto;
+  transition:opacity .4s ease .1s, transform .5s cubic-bezier(.2,.85,.15,1) .1s, visibility 0s;
+}
+.tour-sheet > *{ transition:opacity .18s ease }       /* TURN in tour-mode.js */
+.tour-sheet.is-turning > *{ opacity:0 }
+.tour-sheet-title{
+  margin:0 38px 4px 0; font-family:var(--display); font-weight:400; font-size:23px; line-height:1.12; letter-spacing:-.005em;
+}
+.tour-sheet .tour-card-body{ padding:0; border:0; background:none; opacity:1; transform:none }
+.tour-sheet .tour-card-caption{ margin:0 0 10px; font-size:11.5px }
+.tour-sheet .tour-card-blurb{ font-size:13.5px; line-height:1.55 }
+.tour-sheet .tour-card-specs{ font-size:12px }
+
+/* 44 px to touch, 28 to look at */
+.tour-sheet-close, .panel.is-phone .hero-card-close{
+  appearance:none; -webkit-appearance:none; margin:0; padding:0; border:0; background:none; cursor:pointer;
+  position:absolute; top:4px; right:4px; width:44px; height:44px; display:grid; place-items:center;
+  color:rgb(var(--cream) / .85); touch-action:manipulation;
+}
+.tour-sheet-close::before, .panel.is-phone .hero-card-close::before{
+  content:''; position:absolute; inset:8px; border-radius:50%; border:1px solid rgb(var(--cream) / .28);
+}
+.tour-sheet-close svg, .panel.is-phone .hero-card-close svg{ width:10px; height:10px; fill:none; stroke:currentColor; stroke-width:1.5; stroke-linecap:round }
+
+/* ---- the switch, and free roam ---------------------------------------------- */
+
+.panel.is-phone .mode-switch{
+  left:var(--left); right:auto; top:var(--top); bottom:auto; height:44px; padding:0 11px 0 16px;
+  background:rgb(20 16 12 / .6); -webkit-backdrop-filter:none; backdrop-filter:none; touch-action:manipulation;
+}
+.panel.is-phone .exit{ width:44px; height:44px; top:var(--top); right:var(--right); background:rgb(20 16 12 / .6); -webkit-backdrop-filter:none; backdrop-filter:none }
+.panel.is-phone[data-tour="yes"].is-immersive .rooms{ top:calc(var(--top) + 54px) }
+.panel.is-phone .heroes button, .panel.is-phone .rooms button{ min-height:44px; align-items:center; touch-action:manipulation }
+.panel.is-phone.is-immersive .heroes{ right:var(--right); bottom:var(--bottom) }
+
+/* the hero views, folded into one point (js/hero-menu.js). They are the tour's own points (.tour-dot, css/tour.css) on
+   the tour's own line, in the place its list has: the one in the corner is lit as the point one is on is, and the
+   others wait behind it and go up the line; --up is how many places. */
+.panel.is-phone.is-immersive:not([data-mode="tour"]) .heroes.is-menu:not([hidden]){
+  display:block; right:calc(var(--right) - 6px); width:calc(var(--dot) + 24px); height:var(--node-h);
+}
+.heroes.is-menu button, .heroes.is-menu button:hover{
+  background:none; border:0; padding:0 12px; -webkit-backdrop-filter:none; backdrop-filter:none;
+  -webkit-tap-highlight-color:transparent;
+}
+.panel.is-phone .heroes .hero-menu{
+  position:absolute; inset:0 0 0 -13px; min-height:0; display:flex; align-items:center; justify-content:flex-end; transition:opacity .18s ease;
+}
+.hero-menu .tour-dot, .hero-list [aria-current] .tour-dot{
+  background:var(--accent); border-color:var(--accent); box-shadow:0 0 0 5px rgb(184 57 46 / .22); transform:scale(1.14);
+}
+
+/* the one in the corner breathes, so it reads as something to tap: a second glow swells out of its own and thins
+   away. Only opacity and scale move, which a phone does without repainting. */
+.hero-menu .tour-dot{ position:relative }
+.hero-menu .tour-dot::after{
+  content:''; position:absolute; inset:-11px; border-radius:50%;
+  background:radial-gradient(closest-side, rgb(184 57 46 / .75) 30%, rgb(184 57 46 / .32) 62%, rgb(184 57 46 / 0));
+  opacity:0; animation:hero-breath 3.2s ease-in-out infinite;
+}
+.heroes.is-open .hero-menu .tour-dot::after{ animation-play-state:paused }
+@keyframes hero-breath{ 0%, 100%{ opacity:0; transform:scale(.6) } 45%{ opacity:.85; transform:scale(1.15) } }
+
+.hero-list{ position:absolute; right:0; bottom:0; margin:0; padding:0; list-style:none; visibility:hidden; transition:visibility 0s linear .3s }
+.hero-list li{
+  position:absolute; right:0; bottom:0; height:var(--node-h); opacity:0;
+  transition:transform .3s cubic-bezier(.4,0,.6,1), opacity .2s ease .08s;
+}
+.panel.is-phone .hero-list button{
+  position:relative; display:flex; align-items:center; justify-content:flex-end; gap:13px; height:100%; min-height:0; padding-left:20px; white-space:nowrap;
+  font-family:var(--display); font-size:18px; font-weight:400; line-height:1; letter-spacing:-.003em; text-transform:none; color:rgb(var(--cream) / .8);
+}
+.panel.is-phone .hero-list button:active, .panel.is-phone .hero-list [aria-current]{ color:rgb(var(--cream)) }
+.hero-list .hero-label{ color:inherit; opacity:0; transform:translateX(8px); transition:opacity .12s ease, transform .2s ease }
+.hero-list li:not(:last-child)::before{
+  content:''; position:absolute; top:50%; right:calc(12px + var(--dot) / 2 - .5px); width:1px; height:100%;
+  background:var(--line); transform:scaleY(0); transform-origin:50% 0; transition:transform .16s ease;
+}
+
+.heroes.is-open .hero-menu{ opacity:0 }
+.heroes.is-open .hero-list{ visibility:visible; transition-delay:0s }
+.heroes.is-open .hero-list li{
+  opacity:1; transform:translateY(calc(var(--up) * -100%));
+  transition:transform .46s cubic-bezier(.2,.85,.15,1) calc(var(--up) * 16ms), opacity .14s ease;
+}
+.heroes.is-open .hero-list li::before{ transform:none; transition:transform .3s ease .2s }
+.heroes.is-open .hero-label{ opacity:1; transform:none; transition:opacity .3s ease calc(.16s + var(--up) * 30ms), transform .4s ease calc(.16s + var(--up) * 30ms) }
+
+/* the tour list's corner of shade: all of it behind the names, a little of it behind the point alone */
+.heroes.is-menu::before{
+  content:''; position:absolute; right:calc(6px - var(--right)); bottom:calc(var(--bottom) * -1); width:min(420px, 100vw); height:min(72dvh, 560px);
+  background:radial-gradient(farthest-side at 100% 100%, rgb(20 16 12 / .86), rgb(20 16 12 / .66) 46%, rgb(20 16 12 / .28) 76%, rgb(20 16 12 / 0));
+  opacity:.75; transform:scale(.3); transform-origin:100% 100%; pointer-events:none; transition:opacity .3s ease, transform .4s cubic-bezier(.2,.85,.15,1);
+}
+.heroes.is-menu.is-open::before{ opacity:1; transform:none }
+
+/* the hero views and their card share the corner too; the card stops short of the walk stick */
+/* the switch is at the top here, so the card has the corner to itself (css/tour.css leaves the desktop's a place) */
+.panel.is-phone.is-immersive[data-tour]:not([data-mode="tour"]) .hero-card{ bottom:var(--bottom) }
+.panel.is-phone.is-immersive .hero-card{
+  width:min(320px, 100% - var(--left) - var(--right) - 138px); max-height:min(56%, 380px); padding:15px 16px 16px; transform:translateY(10px);
+}
+.panel.is-phone.is-immersive .hero-card.is-open{ transform:none }
+.panel.is-phone.is-immersive.has-view-card .heroes{ opacity:0; visibility:hidden; transition:opacity .22s ease, visibility 0s linear .22s }
+.panel.is-phone .hero-card-title{ margin-right:34px; font-size:20px }
+.panel.is-phone .hero-card-desc{ font-size:12.5px; line-height:1.5 }
+
+/* ---- on its side: short and wide ------------------------------------------- */
+
+@media (orientation:landscape) and (max-height:520px){
+  .panel.is-phone{ --edge:12px; --node-h:40px }
+  .panel.is-phone .tour-node{ font-size:17px }
+  .panel.is-phone .tour-points-wrap{ max-height:calc(100% - 78px) }
+  .panel.is-phone .tour-sheet, .panel.is-phone.is-immersive .hero-card{ max-height:calc(100% - 82px) }
+  .panel.is-phone .tour-rail::before{ height:100% }
+  .heroes.is-menu::before{ height:100dvh }
+}
+
+@media (prefers-reduced-motion:reduce){
+  .panel.is-phone .tour-sheet, .tour-sheet > *, .panel.is-phone .tour-points-wrap,
+  .hero-menu .tour-dot::after{ animation:none }
+  .hero-list, .hero-list li, .hero-list li::before, .hero-label, .hero-menu, .heroes.is-menu::before{ transition-duration:.01ms !important; transition-delay:0s !important }
+}

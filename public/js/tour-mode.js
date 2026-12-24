@@ -23,6 +23,7 @@ const DWELL = 8500;
 const RING_R = 16.5;                 // matches the circle in index.html
 const RING_C = 2 * Math.PI * RING_R;
 const BUSY_RETRY = 1200;             // the run waits this long rather than pulling a view away mid-drag
+const TURN = 180;                    // one phone card fading before the next is written, as in css/phone.css
 const ARRIVE = { fly: FLY_SECONDS, rack: 1.1, from: 'far' };
 
 // A room's authored points (tour-points.js) as its `tour` block. They stand in for any tour the room's own
@@ -33,7 +34,7 @@ export function withAuthored(scan, authored) {
     const heroes = scan.heroes ?? [];
     const points = authored.points.map((p) => {
         const hero = p.hero === undefined ? null : heroes.find((h) => h.label === p.hero) ?? heroes[p.hero];
-        return hero ? { caption: hero.caption, blurb: hero.description, ...p } : p;
+        return hero ? { caption: hero.caption, blurb: hero.description, brief: hero.brief, ...p } : p;
     });
     return { ...scan, tour: { title: authored.title, points } };
 }
@@ -55,14 +56,17 @@ export class TourLayer {
     _follow = 0;
 
     // `onRoom(i)`: the visitor chose another room of this studio from the rail
-    constructor(panel, { onRoom } = {}) {
+    // `phone`: the full-screen touch layout (css/phone.css), where a card takes the list's place
+    constructor(panel, { onRoom, phone = false } = {}) {
         this.panel = panel;
+        this.phone = phone;
         this.rail = panel.querySelector('.tour-rail');
         this.list = panel.querySelector('.tour-points');
         this.titleEl = panel.querySelector('.tour-title');
         this.playBtn = panel.querySelector('.tour-play');
         this.playArc = this.playBtn.querySelector('.tour-play-arc');
         this.panel.style.setProperty('--rail', `${RAIL * 100}%`);
+        if (phone) this._buildSheet();
 
         this.playBtn.addEventListener('click', () => (this.playing ? this.pause() : this.play()));
         this.list.addEventListener('click', (e) => {
@@ -74,6 +78,7 @@ export class TourLayer {
             const i = e.target.closest('[data-point]')?.dataset.point;
             if (i === undefined) return;
             this.toggleCard(Number(i));
+            if (this.phone && this.panel.classList.contains('has-card')) this.sheet.focus({ preventScroll: true });
             // a point asked for by hand keeps the run going from there rather than ending it
             if (this.playing && this.controls && !this.controls.flying) this._startDwell();
         });
@@ -190,6 +195,8 @@ export class TourLayer {
             const { position: p, target: t } = point.pose, f = t.map((v, k) => v - p[k]), n = Math.hypot(...f);
             lens.focusShift = lens.focus - pivot.reduce((s, v, k) => s + (v - p[k]) * f[k], 0) / n;
         }
+        // the opening is sized for the authored window, whatever shape the phone's picture is
+        if (lens && this.phone) lens.lensMm ??= 12 / (0.75 * Math.tan(((point.pose.fov ?? this.scan.fov ?? 90) * Math.PI) / 360));
         const { rack, from } = { ...ARRIVE, ...point.arrive };
         return { pivot, unitsPerMetre, lens, light: point.light ?? null, grade: point.grade ?? null, rack, from };
     }
@@ -311,37 +318,11 @@ export class TourLayer {
             card.className = 'tour-card';
             const inner = document.createElement('div');
             inner.className = 'tour-card-inner';
-            const body = document.createElement('div');
-            body.className = 'tour-card-body';
-
-            if (point.caption) {
-                const caption = document.createElement('p');
-                caption.className = 'tour-card-caption';
-                caption.textContent = point.caption;
-                body.appendChild(caption);
-            }
-            if (point.blurb) {
-                const blurb = document.createElement('p');
-                blurb.className = 'tour-card-blurb';
-                blurb.textContent = point.blurb;
-                body.appendChild(blurb);
-            }
-            if (point.specs?.length) {
-                const specs = document.createElement('dl');
-                specs.className = 'tour-card-specs';
-                for (const row of point.specs) {
-                    const dt = document.createElement('dt');
-                    dt.textContent = row.label;
-                    const dd = document.createElement('dd');
-                    dd.textContent = row.value;
-                    specs.append(dt, dd);
-                }
-                body.appendChild(specs);
-            }
+            const body = this._cardBody(point);
 
             li.append(node);
             // a point with nothing written for it has no card to open, rather than an empty one
-            if (body.childElementCount) {
+            if (body.childElementCount && !this.phone) {
                 inner.appendChild(body);
                 card.appendChild(inner);
                 li.append(card);
@@ -366,6 +347,89 @@ export class TourLayer {
         }));
     }
 
+    // what is written for a point; empty when nothing is
+    _cardBody(point) {
+        const body = document.createElement('div');
+        body.className = 'tour-card-body';
+        if (point.caption) {
+            const caption = document.createElement('p');
+            caption.className = 'tour-card-caption';
+            caption.textContent = point.caption;
+            body.appendChild(caption);
+        }
+        if (point.blurb) {
+            const blurb = document.createElement('p');
+            blurb.className = 'tour-card-blurb';
+            blurb.textContent = (this.phone && point.brief) || point.blurb;
+            body.appendChild(blurb);
+        }
+        if (point.specs?.length) {
+            const specs = document.createElement('dl');
+            specs.className = 'tour-card-specs';
+            for (const row of point.specs) {
+                const dt = document.createElement('dt');
+                dt.textContent = row.label;
+                const dd = document.createElement('dd');
+                dd.textContent = row.value;
+                specs.append(dt, dd);
+            }
+            body.appendChild(specs);
+        }
+        return body;
+    }
+
+    // ---- the card on a phone -----------------------------------------------------------------
+    // There a card takes the list's own place in the corner, and gives it back when the card or its x is
+    // tapped. Neither touches the camera: the visitor stays on the point, look and all, until they choose
+    // another. A point with nothing written for it has no card, so the list stays.
+
+    _buildSheet() {
+        const sheet = this.sheet = document.createElement('section');
+        sheet.className = 'tour-sheet';
+        sheet.tabIndex = -1;
+        sheet.addEventListener('click', () => {
+            if (this.playing) this.pause();         // the run would fly on; closing a card means staying here
+            this.open = false;
+            this._paint();
+            this.list.querySelector('[aria-current]')?.focus({ preventScroll: true });
+        });
+        this.rail.append(sheet);
+    }
+
+    _fillSheet(point) {
+        const title = document.createElement('h3');
+        title.className = 'tour-sheet-title';
+        title.textContent = point.label ?? '';
+        const close = document.createElement('button');
+        close.type = 'button';
+        close.className = 'tour-sheet-close';
+        close.setAttribute('aria-label', 'Close and show the list of points');
+        close.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg>';
+        this.sheet.replaceChildren(title, close, this._cardBody(point));
+        this.sheet.setAttribute('aria-label', point.label ?? '');
+        this.sheet.scrollTop = 0;
+        this._written = point;
+    }
+
+    _paintSheet() {
+        const point = this.open ? this.points[this.active] : null, was = this.panel.classList.contains('has-card');
+        const show = !!point && !!(point.caption || point.blurb || point.specs?.length);
+        clearTimeout(this._turn);
+        this.sheet.classList.remove('is-turning');
+        this.panel.classList.toggle('has-card', show);
+        if (!show || this._written === point) return;
+        if (!was) {
+            this._fillSheet(point);
+            return;
+        }
+        // one card gives way to the next, as the play run moves on
+        this.sheet.classList.add('is-turning');
+        this._turn = setTimeout(() => {
+            this._fillSheet(point);
+            this.sheet.classList.remove('is-turning');
+        }, TURN);
+    }
+
     _paint() {
         [...this.list.children].forEach((li, i) => {
             const isActive = i === this.active;
@@ -377,6 +441,7 @@ export class TourLayer {
             if (isActive) node.setAttribute('aria-current', 'true');
             else node.removeAttribute('aria-current');
         });
+        if (this.phone) this._paintSheet();
         this._followOpen();
     }
 
@@ -385,10 +450,10 @@ export class TourLayer {
     // that is still growing lands on the wrong place -- then bring the open point into the rail.
     _followOpen() {
         clearTimeout(this._follow);
-        const open = this.list.querySelector('.tour-point.is-open');
+        const open = this.list.querySelector(this.phone ? '.tour-point.is-active' : '.tour-point.is-open');
         if (!open) return;
         this._follow = setTimeout(() => {
-            if (open.isConnected && open.classList.contains('is-open')) {
+            if (open.isConnected && (this.phone || open.classList.contains('is-open'))) {
                 open.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
             }
         }, 680);
