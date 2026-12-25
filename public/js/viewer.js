@@ -8,6 +8,7 @@ import { TourControls, carried } from './tour-controls.js';
 import { loadBounds } from './room-bounds.js';
 import { Recapture } from './recapture.js';
 import { phoneFov, GlidingColour } from './phone.js';
+import { checkImages } from './scan-images.js';
 
 const SHELL = new pc.Color(0x14 / 255, 0x10 / 255, 0x0c / 255);
 const DEG = Math.PI / 180;
@@ -48,7 +49,10 @@ export class Viewer {
             stencil: false,
             powerPreference: 'high-performance'
         });
-        return new Viewer(canvas, surface, device, options);
+        const viewer = new Viewer(canvas, surface, device, options);
+        // some browsers unpack a scan's images wrongly; from then on ours are read by our own reader
+        viewer.ownImages = await checkImages(viewer.app);
+        return viewer;
     }
 
     asset = null;
