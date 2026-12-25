@@ -32,6 +32,14 @@ const MODEL = params.get('model');
 // off. On a phone it is too much to do whole, so there it is done a slice a frame (phone.js).
 const COLOR_UPDATE_DESKTOP = 0.2;
 const HAND_OVER = 0.8;          // seconds a phone's view takes to widen or narrow between the tour and free roam
+// On a desktop the re-bake is still the dearest part of a moving frame, so while the camera travels it may fall
+// up to 1° behind: a quarter of one level in 255 on average against colour baked fresh, for half the work. It is
+// back to 0.2° as the camera slows, so nothing is ever left behind once it stops (see _keepColour).
+const COLOR_UPDATE_MOVING = 1;
+const COLOR_EVERY = 4;          // frames a near splat may wait for its colour at a steady speed
+// Free roam draws only while there is something new to draw, and for this many frames after: long enough for a
+// sort that runs on the CPU, and for the scan to notice the camera has moved (it looks every tenth frame).
+const AWAKE_FRAMES = 30;
 const AUTHOR = params.has('author');
 // Pixels drawn while a room is shown through authored looks, which draw it several times a frame. The
 // budget Hero Studio authors at; an ordinary screen's window is under it anyway.
@@ -63,6 +71,9 @@ export class Viewer {
     _immersive = false;
     _opening = false;       // a scan is streaming in behind the gate
     _budget = false;        // the room is drawn at RECAPTURE_PIXELS, for its looks
+    _awake = AWAKE_FRAMES;  // frames still to draw before free roam holds its picture
+    _view = '';             // where the camera was when it last drew
+    _was = null;            // its place a frame ago, for how fast it is travelling
     _studio = null;
     // The live field of view, when it differs from the studio's own `fov`: a hero
     // whose `pose.fov` tightens or widens the framing sets this, and Reset view
@@ -70,6 +81,7 @@ export class Viewer {
     _fov = null;
     _fovTween = null;
     _hand = null;           // a phone's view on its way between the tour's and free roam's
+    _shiftTween = null;     // the picture on its way across the window (see setShift)
 
     constructor(canvas, surface, device, { stick } = {}) {
         this.surface = surface;
@@ -85,6 +97,9 @@ export class Viewer {
 
         // scene-level splat settings, matched to the SuperSplat viewer
         const webgpu = device.deviceType === 'webgpu';
+        // Every part of a scan is otherwise read back from the graphics card as it arrives, for a sort on the
+        // CPU that WebGPU never does. __tourRadii, an authoring helper, reads the same copy.
+        app.scene.gsplatCentersEnabled = !webgpu || AUTHOR;
         const gsplat = app.scene.gsplat;
         gsplat.lodUpdateAngle = 90;
         gsplat.lodBehindPenalty = 5;
@@ -126,19 +141,34 @@ export class Viewer {
             c.update(dt);
             if (this._fovTween) this._advanceFov(dt);
             if (this._hand) this._advanceHand(dt);
+            if (this._shiftTween) this._advanceShift(dt);
             camera.setPosition(c.position[0], c.position[1], c.position[2]);
             camera.setEulerAngles(c.pitch, c.yaw, 0);
+            this._keepColour(c.position);
             // after the camera has moved, so the lens measures depth from where the frame is drawn
             if (this._opening) this.recapture.rescan();
-            if (this.colour.tick()) this.recapture.touch();     // a picture with old colour in it is not finished
-            this.recapture.update(dt, this._active && this._visible);
+            // a picture with old colour in it is not finished, in free roam or under a look
+            if (this.colour.tick()) { this.recapture.touch(); this._wake(); }
+            this.recapture.update(dt, this._active && this._visible, this.controls.flying, this.controls.resting);
             // back to full resolution once the last look has eased away; here and not later, because a
             // canvas resized after its frame is drawn shows a black one
             if (this._budget && !this._opening && this.rig === 'walk' && !this.recapture.on) this.useLooks(false);
+            this._keepDrawing();
         });
+        // more of the scan has arrived, or is still on its way
+        const system = app.systems.gsplat;
+        system.on('frame:request', () => { this._wake(); if (this._drawsPlain) app.renderNextFrame = true; });
+        system.on('frame:ready', (cam, layer, ready, loading) => { if (!ready || loading) this._wake(); });
+        // the browser may have thrown the picture away while nobody was looking, or lost the graphics card
+        this._wake = this._wake.bind(this);
+        document.addEventListener('visibilitychange', this._wake);
+        device.on('devicerestored', this._wake);
         // The tour's looks: the lens, light and grade a point is shown through (synthetic recapture).
         // Nothing is built, and nothing costs anything, until a room that has them is opened.
         this.recapture = new Recapture(app, camera, canvas);
+        // the lens slid sideways, as an architect's camera does it: the picture moves and the view does not turn
+        camera.camera.calculateProjection = (m) => { m.data[8] = -this.recapture.shift; };
+        if (params.has('blur')) this.recapture.shutter = Math.min(1, Math.max(0, +params.get('blur') || 0));
         this.recapture.onEngage = () => this._updateRendering();
         this.colour = new GlidingColour(app);
         this.model = MODEL;
@@ -217,6 +247,49 @@ export class Viewer {
         this.recapture.phone = on;
         if (!on) this.app.scene.gsplat.colorUpdateAngle = COLOR_UPDATE_DESKTOP;
         this._fit();
+    }
+
+    // How far view-dependent colour may fall behind the camera this frame: further the faster it travels, and
+    // hardly at all as it comes to rest, so a flight easing in to a point arrives with its colours up to date.
+    _keepColour(at) {
+        const was = this._was, step = was ? Math.hypot(at[0] - was[0], at[1] - was[1], at[2] - was[2]) : 0;
+        this._was = [at[0], at[1], at[2]];
+        if (this._immersive) return;
+        const gsplat = this.app.scene.gsplat, stopped = !step && gsplat.colorUpdateAngle > COLOR_UPDATE_DESKTOP;
+        gsplat.colorUpdateAngle = Math.min(COLOR_UPDATE_MOVING, Math.max(COLOR_UPDATE_DESKTOP, Math.atan(step * COLOR_EVERY) / DEG));
+        // Stopped dead, by a wall or a jump: the engine only looks at colour in a frame that travels, so it is
+        // given one, of a few thousandths of a millimetre.
+        if (stopped) this.camera.setPosition(at[0] + 2e-5, at[1], at[2]);
+    }
+
+    // Where `spot` falls across the window from a pose, as a fraction of its half-width from the centre.
+    across({ position, target }, spot, fov) {
+        const f = target.map((v, i) => v - position[i]), v = spot.map((s, i) => s - position[i]);
+        const ahead = (v[0] * f[0] + v[1] * f[1] + v[2] * f[2]) / Math.hypot(...f), right = (v[2] * f[0] - v[0] * f[2]) / Math.hypot(f[0], f[2]);
+        const { clientWidth: w, clientHeight: h } = this.surface, half = Math.tan((fov * DEG) / 2);
+        return right / Math.max(ahead, 1e-3) / (w >= h ? half : (half * w) / h);
+    }
+
+    // Move the picture across the window, by a fraction of its half-width. The camera itself stays as it is, so a
+    // point's arc and the room's edges are what they were. Eased over `seconds`, or at once without.
+    setShift(to, seconds = 0) {
+        const was = this._shiftTween, from = this.recapture.shift, speed = was?.now ?? 0;
+        if ((was?.to ?? from) === to && seconds) return;
+        this._shiftTween = seconds ? { from, to, t: 0, seconds, speed, now: speed } : null;
+        if (!seconds) this.recapture.shift = to;
+        this.app.renderNextFrame = true;
+    }
+
+    // on the flight's own curve and clock, like the field of view below
+    _advanceShift(dt) {
+        const f = this._shiftTween, was = this.recapture.shift;
+        dt = Math.min(dt, 0.1);
+        f.t = Math.min(1, f.t + dt / f.seconds);
+        const k = easeInOutCubic(f.t);
+        this.recapture.shift = f.t === 1 ? f.to : f.from + (f.to - f.from) * k + carried(f.speed, f.t * f.seconds, k);
+        f.now = dt > 0 ? (this.recapture.shift - was) / dt : f.now;
+        if (f.t === 1) this._shiftTween = null;
+        this.app.renderNextFrame = true;
     }
 
     resetView() {
@@ -465,6 +538,7 @@ export class Viewer {
         this.unload();
         this._resize.disconnect();
         this._intersect.disconnect();
+        document.removeEventListener('visibilitychange', this._wake);
         for (const rig of Object.values(this.rigs)) rig.destroy();
         this.recapture.destroy();
         this.app.destroy();
@@ -526,8 +600,26 @@ export class Viewer {
 
     _updateRendering() {
         const on = this._active && this._visible;
-        // while a look is open it draws the frames itself, several to each one shown
-        this.app.autoRender = on && !this.recapture?.engaged;
+        // While a look is open it draws the frames itself, several to each one shown. Without one, _keepDrawing
+        // asks for a frame whenever there is something new to see, and the graphics card rests when there is not.
+        this.app.autoRender = false;
+        this._wake();
         if (on) this.app.renderNextFrame = true;
+    }
+
+    _wake() {
+        this._awake = AWAKE_FRAMES;
+    }
+
+    // the engine draws the room itself, plainly: nobody's look is on it
+    get _drawsPlain() {
+        return this._active && this._visible && !this.recapture?.engaged;
+    }
+
+    _keepDrawing() {
+        if (!this._drawsPlain) return;
+        const p = this.camera.getPosition(), c = this.controls, view = `${p.x}|${p.y}|${p.z}|${c.pitch}|${c.yaw}|${this.camera.camera.fov}|${this.recapture.shift}`;
+        if (view !== this._view || this._opening) { this._view = view; this._wake(); }
+        if (this._awake > 0) { this._awake--; this.app.renderNextFrame = true; }
     }
 }

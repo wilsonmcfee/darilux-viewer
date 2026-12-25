@@ -63,6 +63,32 @@ let viewerPromise = null;
 let loadToken = 0;
 let roomIndex = 0;
 
+// A visitor who has opened a studio's window is a click from needing the 3D code (this page's own modules and the
+// engine, half a megabyte, each asked for by the one before it) and the scan's list of its own parts (60 KB, two
+// files deep). They are fetched while the cover is read, so the click has only the scan itself to wait for. That
+// is 46 MB, and still waits for the click.
+const viewerCode = () => import('./viewer.js');
+const COVER_MS = 600;       // after the window has risen into view (.window in css/site.css), so neither holds up the other
+let coverTimer = 0;
+
+function fetchAhead(scan) {
+    if (!viewer) viewerCode().catch(() => {});       // the click asks again, and says so if it fails
+    const lite = viewer?.lite ?? (IMMERSIVE || !('gpu' in navigator));
+    if (!(lite && scan.srcMobile)) scanIndex(scan.src).catch(() => {});
+}
+
+async function scanIndex(src) {
+    if (!src?.endsWith('lod-meta.json')) return;
+    const get = async (url) => (await fetch(url)).json(), base = new URL(src, document.baseURI);
+    const { tree, filenames } = await get(base), parts = new Set();
+    const walk = (node) => {
+        if (node.lods?.[0]) parts.add(filenames[node.lods[0].file]);
+        node.children?.forEach(walk);
+    };
+    walk(tree);
+    await Promise.all([...parts].map((part) => get(new URL(part, base))));
+}
+
 // A studio is one scan unless it lists `rooms`. room() is the scan to load right now: the
 // room's own fields over the studio's, with an id that keeps rooms' assets apart, and its authored
 // tour points (tour-points.js) in place of any tour of its own. Those are filed under the studio's id,
@@ -337,6 +363,8 @@ function showGate(studio) {
     gateNote.textContent = studio.placeholder ? 'Placeholder room until the scan is delivered' : '';
     gate.disabled = false;
     gate.setAttribute('aria-label', `Enter ${studio.name}`);
+    clearTimeout(coverTimer);
+    if (supportsGraphics()) coverTimer = setTimeout(fetchAhead, COVER_MS, here);
     // every visit to a room starts on its tour, where it has one
     tour.setScan(here, doors(studio));
     wish = 'tour';
@@ -422,7 +450,7 @@ async function loadRoom() {
 
     try {
         if (!viewer) {
-            viewerPromise ??= import('./viewer.js').then(({ Viewer }) =>
+            viewerPromise ??= viewerCode().then(({ Viewer }) =>
                 Viewer.create(canvas, panel, { stick: panel.querySelector('.stick') }));
             viewer = await viewerPromise;
             viewer.setActive(true);
@@ -435,6 +463,7 @@ async function loadRoom() {
         }
         if (token !== loadToken) return;
         viewer.useLooks(mode === 'tour' && tour.hasLooks);
+        tour.place(viewer, mode === 'tour');
         await viewer.load(studio, (fraction, phase) => {
             if (token === loadToken) setProgress(fraction, phase);
         });

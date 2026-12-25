@@ -39,6 +39,15 @@
 .panel[data-mode="tour"] .look-hint,
 .panel[data-mode="tour"] .iris,
 .panel[data-mode="tour"] [data-action="reset"]{ display:none }
+/* The first dark fades of their kind on the page are free roam's iris and the pool of shade behind its
+   prompt, and a browser stops for a quarter of a second to learn to paint each kind. So both are painted
+   once while the room loads, under the gate where nobody sees them, and the switch to free roam is smooth. */
+.panel[data-mode="tour"][data-state="loading"] .iris{ display:block; --iris:60%; opacity:1; transition:none }
+.panel[data-mode="tour"][data-state="loading"] .iris::after{
+  content:''; position:absolute; left:10px; top:10px; width:240px; height:80px;
+  transform:translate(.4px, .4px);      /* off the pixel grid, as the centred words are: that is a kind of its own */
+  background:radial-gradient(closest-side, rgb(20 16 12 / .55), rgb(20 16 12 / .3) 50%, rgb(20 16 12 / .1) 78%, rgb(20 16 12 / 0));
+}
 
 /* the HUD moves to the top left: the top right is the rail's head */
 .panel[data-mode="tour"] .hud{ right:auto; left:12px; justify-content:flex-start }

@@ -12,6 +12,7 @@
 //   - the mean is kept in half floats, which every phone can filter. Full floats need a graphics chip that
 //     says it can, and on one that cannot the look would come out black;
 //   - a picture is drawn again to be read (see again()): a WebGPU canvas keeps it for one task only.
+// And look.js's plate() has no twin here: the clips of plates.js are of the desktop's framing.
 //
 // The only thing taken from the engine is its device and canvas context: `wgpu` and `gpuContext`.
 

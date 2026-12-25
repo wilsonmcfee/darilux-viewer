@@ -31,6 +31,9 @@ vec3 toScreen(vec3 c) { c = max(c, 0.0); return mix(c * 12.92, 1.055 * pow(c, ve
 vec3 lift(vec3 c, float k) { return c / max(1.0 - k * min(peak(c), 1.0), 0.02); }
 vec3 settle(vec3 c, float k) { return c / (1.0 + k * peak(c)); }
 `;
+// The mean, with `w` of the held picture still in it. Most frames have none, and then it is not read at all.
+const BOTH = `vec3 both(vec2 p) { vec3 c = texture(a, p).rgb; return w > 0.0 ? mix(c, texture(b, p).rgb, w) : c; }
+`;
 
 const FRAG = {
     copy: `${HEAD}uniform sampler2D a; void main() { o = vec4(texture(a, vec2(uv.x, 1.0 - uv.y)).rgb, 1.0); }`,
@@ -41,14 +44,38 @@ const FRAG = {
             vec3 s = texelFetch(sum, ivec2(gl_FragCoord.xy), 0).rgb;
             o = vec4(n < 1.5 ? c : mix(s, c, 1.0 / n), 1.0);
         }`,
+    // a picture developed beforehand (plates.js), `over` of the way over the mean: two frames of a clip, w of the
+    // way from the first to the second, and as much of their height as the window shows
+    plate: `${HEAD}uniform sampler2D a, b, mean; uniform float w, k, over, tall;
+        // A cubic, in nine reads. A clip is hardly ever shown at exactly the size it was taken, and to read
+        // between its pixels in a straight line takes a quarter of the fine detail with it. 0.5 is Catmull-Rom; a
+        // little more gives back what the coding took as well.
+        uniform float C;
+        vec3 crisp(sampler2D t, vec2 p) {
+            vec2 size = vec2(textureSize(t, 0)), s = p * size, c = floor(s - 0.5) + 0.5, f = s - c;
+            vec2 w0 = C * f * (f * (2.0 - f) - 1.0), w1 = 1.0 + f * f * ((2.0 - C) * f + C - 3.0), w2 = f * (C + f * (3.0 - 2.0 * C - (2.0 - C) * f)), w3 = C * f * f * (f - 1.0);
+            vec2 wm = w1 + w2, p0 = (c - 1.0) / size, pm = (c + w2 / wm) / size, p3 = (c + 2.0) / size;
+            return max(vec3(0.0),
+                (textureLod(t, vec2(p0.x, p0.y), 0.0).rgb * w0.x + textureLod(t, vec2(pm.x, p0.y), 0.0).rgb * wm.x + textureLod(t, vec2(p3.x, p0.y), 0.0).rgb * w3.x) * w0.y +
+                (textureLod(t, vec2(p0.x, pm.y), 0.0).rgb * w0.x + textureLod(t, vec2(pm.x, pm.y), 0.0).rgb * wm.x + textureLod(t, vec2(p3.x, pm.y), 0.0).rgb * w3.x) * wm.y +
+                (textureLod(t, vec2(p0.x, p3.y), 0.0).rgb * w0.x + textureLod(t, vec2(pm.x, p3.y), 0.0).rgb * wm.x + textureLod(t, vec2(p3.x, p3.y), 0.0).rgb * w3.x) * w3.y);
+        }
+        uniform float small;
+        vec3 at(sampler2D t, vec2 p) { return small > 0.0 ? texture(t, p, -0.6).rgb : crisp(t, p); }
+        void main() {
+            vec2 p = vec2(uv.x, 0.5 - (uv.y - 0.5) * tall);
+            vec3 c = lift(toLight(mix(at(a, p), at(b, p), w)), k);
+            o = vec4(over < 1.0 ? mix(texelFetch(mean, ivec2(gl_FragCoord.xy), 0).rgb, c, over) : c, 1.0);
+        }`,
     // two pictures, w of the way from the first to the second
     blend: `${HEAD}uniform sampler2D a, b; uniform float w; void main() { o = vec4(mix(texture(a, uv).rgb, texture(b, uv).rgb, w), 1.0); }`,
     bright: `${HEAD}uniform sampler2D a, b; uniform float k, knee, w;
+        ${BOTH}
         void main() {
             vec2 t = 1.0 / vec2(textureSize(a, 0));
             vec3 s = vec3(0.0); float all = 0.0;
             for (int y = -1; y <= 1; y += 2) for (int x = -1; x <= 1; x += 2) {
-                vec3 c = mix(texture(a, uv + vec2(x, y) * t).rgb, texture(b, uv + vec2(x, y) * t).rgb, w);
+                vec3 c = both(uv + vec2(x, y) * t);
                 // weighed by 1 / (1 + peak), so one hot splat cannot flicker the whole glow
                 float g = 1.0 / (1.0 + peak(c));
                 s += c * g; all += g;
@@ -77,7 +104,8 @@ const FRAG = {
         uniform float w, k, exposure, contrast, warmth, tint, saturation, fade, shoulder, shadows, split;
         uniform float glow, halation, vignette, grain, fringe, sharpen, seed, aspect;
         uniform vec2 centre;
-        vec3 at(vec2 p) { return settle(mix(texture(a, p).rgb, texture(b, p).rgb, w), k); }
+        ${BOTH}
+        vec3 at(vec2 p) { return settle(both(p), k); }
         float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
         void main() {
             vec2 px = 1.0 / vec2(textureSize(a, 0));
@@ -276,6 +304,31 @@ export class Darkroom {
         const [into, from] = this.sum;
         this._draw('gather', into, { frame: this.frame, sum: from.tex, n: this.n, k: this.k });
         this.sum = [from, into];
+    }
+
+    // Lay a picture taken beforehand over the mean, or in place of it: { a, b, w } as Plate.at() gives them.
+    plate({ a, b, w }, over = 1, highlights = 0) {
+        const gl = this.gl;
+        this.k = 0.96 * highlights;
+        this.slides ??= [{ tex: this._texture() }, { tex: this._texture() }];
+        const small = a.codedWidth > this.w * 1.6;
+        const slide = (frame, other) => {
+            let s = this.slides.find((x) => x.frame === frame);
+            if (s) return s;
+            s = this.slides.find((x) => x.frame !== other) ?? this.slides[0];
+            s.frame = frame;
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, s.tex);
+            gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, frame);
+            if (small) gl.generateMipmap(gl.TEXTURE_2D);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, small ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+            return s;
+        };
+        const p = slide(a, b), q = slide(b, a), [into, from] = this.sum;
+        this._draw('plate', into, { a: p.tex, b: q.tex, mean: from.tex, w, k: this.k, over, C: 0.75, small: +small, tall: (this.h / this.w) * (a.displayWidth / a.displayHeight) });
+        this.sum = [from, into];
+        this.n = Math.max(1, this.n);
     }
 
     // Keep what is showing now, so that whatever is developed next can come up through it: `old` says how much
