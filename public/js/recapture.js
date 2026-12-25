@@ -19,6 +19,16 @@
 // as it always has, and the lens is skipped for every splat. Everything that tells the two apart goes to
 // nothing with the iris, so the hand-over shows the same picture on both sides.
 //
+// MOTION BLUR. On a flight between two points the samples of a frame are not taken at one instant but one
+// after another while a shutter is open, along the camera's own path, as a film camera would. It goes with
+// the speed, so it comes and goes with the flight's own easing, and there is none at rest or under a drag. A phone
+// has none at all: there a flight is one drawing a frame, which is what keeps it at the screen's own rate.
+//
+// PLATES. A point can have its rest photographed beforehand (plates.js). Once the iris is open and for as long as
+// the camera is on the path the pictures were taken along, they take the place of the lens samples and the scan
+// is not drawn at all. They come up over it while both are drawn from the one place, so nothing is seen to
+// change hands; leaving them, the last one lets go of the screen just as a settled picture does.
+//
 // WITHOUT THE SECOND CANVAS (no WebGL2 left for it) the lens still works, as one soft sample drawn straight
 // to the scan's canvas; only the grade is lost.
 
@@ -36,6 +46,10 @@ const LET_GO = 0.25;                     // seconds a settled picture takes to g
 const LET_GO_PIXELS = 3;                 // or this much travel, if that comes sooner
 const MOST = 7;                          // samples in a moving frame, at best
 const STEADY = 1 / 60;                   // the seconds a phone's frame may take: it gets no sample that would cost it one
+const COME_UP = 0.4;                      // seconds a plate takes to come up over the scan
+const BLUR = 5;                           // samples a moving frame is blurred with, at most: every one is a whole drawing of the room
+const SHUTTER = 0.5;                     // how much of the time between two frames the shutter is open
+const BLUR_FROM = 5;                     // samples it takes: fewer are ghosts, on a machine with none to spare
 // The lens is authored in a 4:3 window. Its focal length is read off that shape whatever the window's is,
 // so full screen shows more or less of the same picture and never a different depth of field.
 const AUTHORED_ASPECT = 4 / 3;
@@ -55,6 +69,8 @@ export class Recapture {
     live = 1;                            // lens samples in a moving frame; the governor moves it
     onEngage = null;                     // it has taken over the drawing, or handed it back
     phone = false;                       // set before prepare(): develop on the device that draws, and hold the screen's own rate
+    shutter = SHUTTER;                   // 0 for no motion blur
+    shift = 0;                           // how far the viewer has moved the picture across the window (see Viewer.setShift)
 
     _goal = null;                        // the shot it is showing, or on its way to
     _fade = null;                        // the film on its way from one look to another
@@ -66,6 +82,10 @@ export class Recapture {
     _ready = true;
     _sets = new Map();
     _last = '';
+    _frame = null;                       // where the camera stood a frame ago
+    _sweep = null;                       // its path while the shutter was open, on a flight
+    _plate = null;                       // the pictures of just where the camera is, if it is at rest and has them
+    _over = 0;                           // how far they have come up over the scan, 0..1
 
     constructor(app, camera, canvas) {
         this.app = app;
@@ -144,7 +164,7 @@ export class Recapture {
             lens: shot.lens ? { ...LENS, ...shot.lens } : null,
             light: shot.light ? { ...LIGHT, ...shot.light, on: 1 } : null,
             grade: { ...NEUTRAL, ...shot.grade },
-            rack: shot.rack ?? 1.1, from: shot.from ?? 'far'
+            rack: shot.rack ?? 1.1, from: shot.from ?? 'far', plate: shot.plate ?? null
         };
     }
 
@@ -224,12 +244,12 @@ export class Recapture {
         this._still = 0;
     }
 
-    // Once a frame, after the camera has been placed.
-    update(dt, running) {
+    // Once a frame, after the camera has been placed. `flying` is on its way from one point to another.
+    update(dt, running, flying = false, resting = null) {
         if (!this.lens) return;
         this._running = running;
         if (this.lens.state === 'pending') this.lens.write();
-        if (!this.on) return;
+        if (!this.on) { this._frame = this._sweep = null; return; }
         dt = Math.min(dt, 0.1);
 
         if (this._way) {
@@ -255,10 +275,12 @@ export class Recapture {
             if (!this.shot) return this._finish();
         }
         this._look();
-        const key = `${this._pos}|${this._fwd}|${this.camera.camera.fov}`;
+        this._sweep = this._path(dt, flying);
+        const key = `${this._pos}|${this._fwd}|${this.camera.camera.fov}|${this.shift}`;
         if (key !== this._last) { this._last = key; this.touch(); }
         // anyone who asked the engine for a new frame gets one from here instead
         if (this.engaged && this.app.renderNextFrame) { this.app.renderNextFrame = false; this.touch(); }
+        this._recall(resting, dt);
         this._still += dt;
         this._pace(dt);
         if (!this.darkroom) { this._aim(ONE, 1); this.app.renderNextFrame = true; }
@@ -294,6 +316,35 @@ export class Recapture {
         // half-widths of the view one unit away, across and up
         this._tx = cam.horizontalFov ? t : (t * w) / h;
         this._ty = cam.horizontalFov ? (t * h) / w : t;
+    }
+
+    // The way the camera came while the shutter was open, if it is flying and that is far enough to see.
+    _path(dt, flying) {
+        const cam = this.camera, from = this._frame;
+        const to = this._frame = { pos: cam.getPosition().clone(), rot: cam.getRotation().clone(), fov: cam.camera.fov, fwd: this._fwd, shift: this.shift };
+        if (!flying || !from || !this.shutter || this.phone || this.live < BLUR_FROM) return null;
+        // a frame that came late is not a longer exposure
+        const open = this.shutter * Math.min(1, 0.025 / Math.max(dt, 0.001));
+        const turned = Math.acos(clamp(dot(from.fwd, to.fwd), -1, 1)), shifted = from.pos.distance(to.pos) / (2 * (this.film?.unitsPerMetre ?? 1));
+        return (turned + shifted) * open > (2 * this._tx) / this._w ? { from, to, open } : null;
+    }
+
+    // Is there a picture taken beforehand of just what the camera sees now?
+    _recall(resting, dt) {
+        const plate = this.shot?.plate, open = resting && plate?.ready && !this._way && !this._fade && this._goal === this.shot;
+        this._plate = open && this.darkroom?.plate && this._w / this._h > plate.aspect - 0.01 ? plate.at(resting.offset, resting.heading, this._over === 1) : null;
+        const was = this._over;
+        this._over = this._plate ? Math.min(1, was + dt / COME_UP) : 0;
+        if (this._plate && was < 1) this.touch();
+    }
+
+    // the camera, `t` of the way through that exposure
+    _stand({ from, to, open }, t) {
+        const k = 1 - open * (1 - t), cam = this.camera;
+        cam.setPosition(TMP.lerp(from.pos, to.pos, k));
+        cam.setRotation(TURN.slerp(from.rot, to.rot, k));
+        cam.camera.fov = k === 1 ? to.fov : from.fov + (to.fov - from.fov) * k;
+        this.shift = k === 1 ? to.shift : from.shift + (to.shift - from.shift) * k;
     }
 
     // world -> [right, up, ahead]
@@ -362,9 +413,12 @@ export class Recapture {
     // seconds, then twenty, then forty, or the picture would flicker between two qualities all visit long.
     _pace(dt) {
         // a frame through a shut iris is a single sample, and says nothing about what several cost
-        if (!this._dirty || !this.darkroom || !this._running || !this.shot?.lens) { this._slow = 0; this._avg = null; return; }
+        if (!this._dirty || !this.darkroom || !this._running || !(this.shot?.lens || this._sweep) || this._over === 1) { this._slow = 0; this._avg = null; return; }
         this._avg = (this._avg ?? dt) * 0.92 + dt * 0.08;
-        if ((this._slow = (this._slow ?? 0) + 1) < 24) return;
+        this._slow = (this._slow ?? 0) + 1;
+        // plainly far too many: eight frames are enough to tell, and waiting for the rest would be the stutter
+        const drowning = this._slow >= 8 && this._avg > Math.max(0.036, (this._rest ?? 0) * 2.2);
+        if (this._slow < 24 && !drowning) return;
         const rest = Math.min(this._rest ?? 0, 0.05), now = performance.now(), most = now < (this._capUntil ?? 0) ? this._cap : MOST;
         // A phone is judged by its frame rate alone, and told from the time a sample takes it whether two more
         // would fit well inside a frame: finding out by trying would be a stutter every time.
@@ -387,10 +441,10 @@ export class Recapture {
     }
 
     _print() {
-        const c = this._toView(this.film?.pivot ?? this.shot.pivot), at = c[2] > 0.01 ? [0.5 + c[0] / c[2] / this._tx / 2, 0.5 + c[1] / c[2] / this._ty / 2] : [0.5, 0.5];
+        const c = this._toView(this.film?.pivot ?? this.shot.pivot), at = c[2] > 0.01 ? [0.5 + (c[0] / c[2] / this._tx + this.shift) / 2, 0.5 + c[1] / c[2] / this._ty / 2] : [0.5, 0.5];
         // grain moves at film speed while the picture does, and holds with it
         this.darkroom.show(this.film?.grade, { centre: at, seed: this._dirty ? Math.floor(performance.now() / 41) % 97 : 0 });
-        this._seen = { fwd: this._fwd, pos: this._pos, tx: this._tx };
+        this._seen = { fwd: this._fwd, pos: this._pos, tx: this._tx, shift: this.shift };
         this.photo.hidden = false;
         this._hide = false;
     }
@@ -406,23 +460,30 @@ export class Recapture {
         // a room whose lens could not be fitted still gets its film look, from one plain frame
         const fitted = this.lens.state === 'ready';
         if (this._dirty) {
-            const n = this.shot?.lens && this._t > 0 && fitted ? this.live : 1;
+            const plate = fitted && this._plate, alone = plate && this._over === 1;
+            const sweep = this._sweep, n = alone ? 0 : sweep ? Math.min(this.live, BLUR) : this.shot?.lens && this._t > 0 && fitted ? this.live : 1;
             // a settled picture lets go of the screen as the view starts to move, not in one frame; so does one
             // of three samples when the governor finds there is time for five
-            if (this._developed || n !== this._n) { dr.hold(); this._left = { ...this._seen, at: performance.now() }; }
+            if (this._developed || (n !== this._n && !alone)) { dr.hold(); this._left = { ...this._seen, at: performance.now() }; }
             this._n = n;
             if (dr.old) dr.old = this._old();
             dr.restart();
             const began = performance.now();
-            for (const p of this._points(n)) this._expose(p, n);
+            // in the order they happened, so the scan is never asked to look back
+            for (const p of n ? this._points(n) : []) {
+                if (sweep) this._stand(sweep, (p.i + 0.5) / n);
+                this._expose(p, n);
+            }
+            if (sweep) this._stand(sweep, 1);
+            if (plate) dr.plate(plate, this._over, this.shot.lens?.highlights ?? 0);
             this._print();
             // how long a sample keeps the graphics device busy, where it can say (look-gpu.js)
-            if (this.phone) dr.finished?.().then(() => { this._work = (this._work ?? 0) * 0.9 + ((performance.now() - began) / 1000 / n) * (this._work ? 0.1 : 1); }, () => {});
+            if (this.phone && n) dr.finished?.().then(() => { this._work = (this._work ?? 0) * 0.9 + ((performance.now() - began) / 1000 / n) * (this._work ? 0.1 : 1); }, () => {});
             this._developed = 0;
-            this._dirty = !!this._way || !!this._fade || dr.old > 0 || (!this._ready && this._still < 12);
+            this._dirty = !!this._way || !!this._fade || dr.old > 0 || (!!plate && !alone) || (!alone && !this._ready && this._still < 12);
             return;
         }
-        if (!fitted || this._still < DEVELOP_AFTER || this._developed >= SETTLED) return;
+        if (!fitted || this._over === 1 || this._still < DEVELOP_AFTER || this._developed >= SETTLED) return;
         const set = this._points(SETTLED), batch = Math.max(2, this.live);
         // the moving picture stays, and the settled one comes up through it as it gathers samples: the first
         // handful is lopsided, and by the time it counts for much there are enough
@@ -435,8 +496,8 @@ export class Recapture {
 
     // how much of the settled picture is left on a view that has begun to move
     _old() {
-        const { at, fwd, pos, tx } = this._left, pix = (2 * this._tx) / this._w, u = this.shot?.unitsPerMetre ?? 1;
-        const turned = Math.acos(clamp(dot(fwd, this._fwd), -1, 1)) + Math.abs(tx - this._tx), shifted = Math.hypot(...pos.map((v, i) => v - this._pos[i])) / (2 * u);
+        const { at, fwd, pos, tx, shift } = this._left, pix = (2 * this._tx) / this._w, u = this.shot?.unitsPerMetre ?? 1;
+        const turned = Math.acos(clamp(dot(fwd, this._fwd), -1, 1)) + Math.abs(tx - this._tx) + Math.abs(shift - this.shift) * this._tx, shifted = Math.hypot(...pos.map((v, i) => v - this._pos[i])) / (2 * u);
         return Math.max(0, 1 - Math.max((performance.now() - at) / 1000 / LET_GO, (turned + shifted) / pix / LET_GO_PIXELS));
     }
 
@@ -444,7 +505,7 @@ export class Recapture {
     get state() {
         return {
             lens: this.lens?.state ?? 'not built', film: this.lens ? !!this.darkroom : 'not built', engaged: this.engaged, open: Math.round(this.openness * 100) / 100,
-            light: this.film?.light?.on ?? 0, fading: !!this._fade,
+            light: this.film?.light?.on ?? 0, fading: !!this._fade, plate: this._over,
             samples: this._dirty || !this._developed ? this.live : this._developed, developed: this._developed >= SETTLED && !this._dirty
         };
     }
@@ -458,3 +519,4 @@ export class Recapture {
 
 const ONE = Object.assign([0, 0], { i: 0 });
 const TMP = new pc.Vec3();
+const TURN = new pc.Quat();

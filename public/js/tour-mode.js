@@ -7,18 +7,26 @@
 // comes from that room's `tour` block in studios.js -- there is no studio named anywhere below.
 //
 // Two numbers are load-bearing:
-//   RAIL   the fraction of the frame the rail covers. The tour poses are authored with that third
-//          left clear on the right, so the subject sits in the middle of the two thirds beside it,
-//          which makes the orbit aim exactly -RAIL. tour.css holds the same number as --rail.
+//   RAIL   the fraction of the frame the rail covers. Points are authored on the whole frame; the
+//          picture is slid across until the point's subject, its pivot, is in the middle of the two
+//          thirds beside the rail (see _frame). tour.css holds the same number as --rail.
 //   DWELL  how long the play run holds each point once it has ARRIVED, so a visitor gets 7-10
 //          seconds of looking at a thing, not 7-10 seconds minus the flight to reach it.
 
 import { FLY_SECONDS } from './tour-controls.js';
+import { Plate, plateKey } from './plates.js';
+import { PLATES } from './plates-data.js';
+
+const LIVE_ONLY = new URLSearchParams(location.search).get('plates') === '0';       // draw everything, to compare
 
 const RAIL = 1 / 3;
-// Where in the frame the subject of a point sits, as a fraction of the half-width from the centre.
-// It is only ever the ORBIT PIVOT: the framing is the pose's, whatever this says.
+const UNFRAME_SECONDS = 1.1;         // about as long as the rail takes to go
+// Where in the frame the subject of a point belongs, as a fraction of the half-width from the centre: the
+// middle of what the rail leaves. A pose with no pivot of its own was authored to have it there already.
 const AIM = -RAIL;
+// The view beside the rail is narrower than the one a point was composed in, so the point is seen from a
+// little wider: this much more of the room across the frame.
+const WIDER = 1.15;
 const DWELL = 8500;
 const RING_R = 16.5;                 // matches the circle in index.html
 const RING_C = 2 * Math.PI * RING_R;
@@ -54,6 +62,7 @@ export class TourLayer {
     controls = null;
     _dwell = 0;
     _follow = 0;
+    _plates = [];         // per point: undefined until asked for, null for none
 
     // `onRoom(i)`: the visitor chose another room of this studio from the rail
     // `phone`: the full-screen touch layout (css/phone.css), where a card takes the list's place
@@ -105,7 +114,33 @@ export class TourLayer {
         this.doors = doors;
         this.points = scan?.tour?.points ?? [];
         this.reset();
+        for (const p of this._plates) p?.close();
+        this._plates = [];
         this._render();
+    }
+
+    // ---- pre-rendered rests, see plates.js ----------------------------------------------------
+
+    // the plate of point i, or null; asking for one starts its download. They were taken in the desktop's framing,
+    // of the desktop's scan, so a phone has none
+    _plate(i) {
+        if (LIVE_ONLY || this.phone || !Plate.possible) return null;
+        if (this._plates[i] === undefined) {
+            const url = PLATES[this.scan.src]?.[plateKey(this.scan, this.points[i], [RAIL, WIDER])];
+            this._plates[i] = url && looked(this.points[i], this.scan) ? new Plate(url) : null;
+        }
+        return this._plates[i];
+    }
+
+    // The others, one after another in the order a visitor is likely to want them, once the room is in and the
+    // point they are on has its own.
+    async _stock() {
+        const scan = this.scan, from = this.active;
+        await this._plates[from]?.settled;
+        for (let k = 1; k < this.points.length; k++) {
+            if (this.scan !== scan || !this.live) return;
+            await this._plate((from + k) % this.points.length)?.settled;
+        }
     }
 
     // the viewer exists only after the first click into a room
@@ -121,6 +156,23 @@ export class TourLayer {
         };
     }
 
+    // The window is about to show a room in this mode: where its picture belongs, before the first frame
+    // of it streams in.
+    place(viewer, touring) {
+        const point = touring && this.points[Math.max(this.active, 0)];
+        viewer.setShift(point ? this._frame(point, viewer).shift : 0);
+    }
+
+    // A point as the window shows it, beside the rail: its pose, seen a little wider, and how far the picture
+    // slides across to bring its subject to the middle. The authored pose and arc are left alone. A phone has no
+    // rail to keep clear of, and frames a point for its own shape of screen (phoneFov in phone.js).
+    _frame(point, viewer = this.viewer) {
+        const { pose, orbit } = point, fov = pose.fov ?? this.scan.fov ?? 90;
+        if (this.phone || !orbit?.pivot) return { pose, shift: 0 };
+        const wide = (360 / Math.PI) * Math.atan(Math.tan((fov * Math.PI) / 360) * WIDER);
+        return { pose: { ...pose, fov: wide }, shift: AIM - viewer.across(pose, orbit.pivot, wide) };
+    }
+
     // Take the camera. On entry the opening framing IS point one, so the tour starts where the
     // room does: no flight, just the lock engaging and the first card opening. Coming back from
     // free roam, it flies back to the point it was on.
@@ -130,12 +182,19 @@ export class TourLayer {
         this.viewer.setRig('tour');
         this.live = true;
         this.select(Math.max(this.active, 0), { fly });
+        this._stock();
     }
 
     // Hand the camera back (free roam, or leaving the room). The point is remembered.
     stop() {
         this.pause();
-        if (this.live) this.viewer?.setShot(null);
+        if (this.live) {
+            this.viewer?.setShot(null);
+            // free roam has no rail to keep clear of: back to the framing the point was composed in
+            const fov = this.points[this.active]?.pose.fov;
+            this.viewer?.setShift(0, UNFRAME_SECONDS);
+            if (fov && !this.phone) this.viewer?.setFov(fov, { animate: true, seconds: UNFRAME_SECONDS });
+        }
         this.live = false;
     }
 
@@ -151,21 +210,27 @@ export class TourLayer {
     select(i, { fly = true } = {}) {
         const point = this.points[i];
         if (!point || !this.live) return;
+        if (i !== this.active) this._plates[this.active]?.rest();
         this.active = i;
         this.open = true;
+        const plate = this._plate(i);
+        plate?.settled.then(() => { if (this.active === i && this.live) plate.warm(); });
         // the arc, the sway and the zoom band arrive with the framing they belong to; the fov
         // resolves the aim into an angle, so the pivot lands on the subject and not beside it
         this.controls.arm(point.orbit, point.pose.fov ?? this.scan.fov ?? 90);
+        const { pose, shift } = this._frame(point);
         if (fly) {
             this._ring(0);
             // the lens stops down for the move and racks onto the subject when the camera lands: a defocus
             // computed for the last point's subject would smear the whole flight. The light and the grade
             // go over to this point's on the way
             const over = point.arrive?.fly ?? ARRIVE.fly, at = this.controls.subject;
-            this.viewer.flyTo(point.pose, over);
+            this.viewer.flyTo(pose, over);
+            this.viewer.setShift(shift, over);
             this.viewer.setShot(this.shotFor(point), { over, at, to: this.controls.pivot });
         } else {
-            this.viewer.jumpTo(point.pose);
+            this.viewer.jumpTo(pose);
+            this.viewer.setShift(shift);
             this._focus({ entry: true });
             if (this.playing) this._startDwell();
         }
@@ -198,7 +263,7 @@ export class TourLayer {
         // the opening is sized for the authored window, whatever shape the phone's picture is
         if (lens && this.phone) lens.lensMm ??= 12 / (0.75 * Math.tan(((point.pose.fov ?? this.scan.fov ?? 90) * Math.PI) / 360));
         const { rack, from } = { ...ARRIVE, ...point.arrive };
-        return { pivot, unitsPerMetre, lens, light: point.light ?? null, grade: point.grade ?? null, rack, from };
+        return { pivot, unitsPerMetre, lens, light: point.light ?? null, grade: point.grade ?? null, rack, from, plate: this._plate(this.points.indexOf(point)) };
     }
 
     _focus(opts) {
@@ -479,6 +544,8 @@ export class TourLayer {
             console.log(shot, this.viewer.recapture.state);
             return shot;
         };
+        // what a plate of the point you are on would be filed under (asked by the tool that renders them)
+        window.__plateKey = () => ({ src: this.scan.src, key: plateKey(this.scan, this.points[this.active], [RAIL, WIDER]) });
         window.__tourPoint = () => {
             const pose = this.viewer.getPose();
             pose.fov = Math.round(this.viewer.fov);

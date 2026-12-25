@@ -369,6 +369,15 @@ export class TourControls {
         return stateFromPose(pose, this._armed ?? {}, pose.fov ?? this._armedFov, this.defaultAim);
     }
 
+    // Where a camera at rest is on its arc: degrees from the authored view, and which way it is going. Null as
+    // soon as the visitor has it anywhere off that path, which is where the pictures of plates.js were taken.
+    get resting() {
+        const l = this._lock, s = this._s;
+        if (!l || l.mode !== 'sway' || this._flight || this._drag || this._glide || this._wantRadius !== null) return null;
+        if (Math.abs(s.pitch - l.landing.pitch) > 1e-3 || Math.abs(s.radius / l.landing.radius - 1) > 1e-4) return null;
+        return { offset: shortestAngle(l.centerYaw, s.yaw), heading: l.going ? Math.sign(l.going) : l.dir };
+    }
+
     // true while a hand is on the view. The play run reads it and waits rather than pulling a
     // framing away from someone who is in the middle of looking at it.
     get grabbed() {
