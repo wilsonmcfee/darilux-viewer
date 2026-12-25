@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<!-- Which ways of unpacking a scan's images does this browser get right? A scan keeps each splat's colour and its
+     opacity in one image, and a browser that multiplies the one by the other darkens every see-through splat: the
+     walls go and the edges stay. Each way is checked against the image's exact values (results/decode/sh0.bin, made by decode.py
+     from a real scan), and the answers go to results/phone.jsonl. -->
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Image test</title>
+<style>
+    body { margin: 0; padding: 24px 18px; background: #14100c; color: #eee6da; font: 16px/1.45 -apple-system, system-ui, sans-serif; }
+    h1 { font-size: 21px; margin: 0 0 6px; }
+    p { margin: 0 0 14px; color: #b9ad9c; }
+    li { margin: 0 0 9px; }
+    b.ok { color: #8fce8f; } b.bad { color: #ff8b7a; } b.near { color: #e8c46a; }
+    small { color: #9a8f80; display: block; }
+    ul { padding-left: 18px; }
+</style>
+<h1>Image test</h1>
+<p id="say">Running, about ten seconds…</p>
+<ul id="list"></ul>
+<script type="module">
+const list = document.getElementById('list'), say = document.getElementById('say');
+const W = 836, H = 832;
+const get = async (name) => (await fetch(`results/decode/${name}`, { cache: 'no-store' })).arrayBuffer();
+const NONE = { premultiplyAlpha: 'none', colorSpaceConversion: 'none' };
+
+// how far off, over the texels that are neither clear nor solid: from the truth, and from the truth multiplied by its opacity
+function judge(px, truth) {
+    let n = 0, off = 0, mult = 0, worst = 0, alpha = 0, solid = 0, solidN = 0;
+    for (let i = 0; i < truth.length; i += 4) {
+        const a = truth[i + 3];
+        alpha = Math.max(alpha, Math.abs(px[i + 3] - a));
+        for (let c = 0; c < 3; c++) {
+            const d = Math.abs(px[i + c] - truth[i + c]);
+            if (a === 255) { solid += d; solidN++; } else if (a > 0) { off += d; mult += Math.abs(px[i + c] - truth[i + c] * a / 255); worst = Math.max(worst, d); n++; }
+        }
+    }
+    const r = (x) => Math.round(x * 100) / 100;
+    return { off: r(off / n), ifMultiplied: r(mult / n), worst, alpha, solid: r(solid / solidN) };
+}
+
+let device = null;
+async function gpuRead(source, W = 836, H = 832) {
+    const t = device.createTexture({ size: [W, H], format: 'rgba8unorm', usage: GPUTextureUsage.COPY_DST | GPUTextureUsage.COPY_SRC | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.RENDER_ATTACHMENT });
+    device.queue.copyExternalImageToTexture({ source, origin: [0, 0], flipY: false }, { texture: t, premultipliedAlpha: false }, [W, H]);
+    const row = Math.ceil(W * 4 / 256) * 256, b = device.createBuffer({ size: row * H, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = device.createCommandEncoder();
+    e.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [W, H]);
+    device.queue.submit([e.finish()]);
+    await b.mapAsync(GPUMapMode.READ);
+    const raw = new Uint8Array(b.getMappedRange()), out = new Uint8Array(W * H * 4);
+    for (let y = 0; y < H; y++) out.set(raw.subarray(y * row, y * row + W * 4), y * W * 4);
+    b.destroy(); t.destroy();
+    return out;
+}
+const gl = document.createElement('canvas').getContext('webgl2');
+function glRead(source) {
+    const t = gl.createTexture(), f = gl.createFramebuffer(), out = new Uint8Array(W * H * 4);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    gl.deleteFramebuffer(f); gl.deleteTexture(t);
+    return out;
+}
+const element = async (blob) => {
+    const img = new Image(), url = URL.createObjectURL(blob);
+    img.src = url;
+    await new Promise((ok, no) => { img.onload = ok; img.onerror = () => no(new Error('would not load')); });
+    return Object.assign(img, { done: () => URL.revokeObjectURL(url) });
+};
+
+const WAYS = {
+    'engine: bitmap to WebGPU': async (blob) => gpuRead(await createImageBitmap(blob, NONE)),
+    'engine, typed blob': async (blob, bytes) => gpuRead(await createImageBitmap(new Blob([bytes], { type: 'image/webp' }), NONE)),
+    'bitmap to WebGPU, no options': async (blob) => gpuRead(await createImageBitmap(blob)),
+    'bitmap to WebGL2': async (blob) => glRead(await createImageBitmap(blob, NONE)),
+    'img to WebGL2': async (blob) => { const i = await element(blob), px = glRead(i); i.done(); return px; },
+    'img to WebGPU': async (blob) => { const i = await element(blob); await i.decode?.(); const px = await gpuRead(i); i.done(); return px; },
+    'img to 2D canvas': async (blob) => {
+        const i = await element(blob), c = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = c.getContext('2d', { willReadFrequently: true });
+        x.drawImage(i, 0, 0); i.done();
+        return x.getImageData(0, 0, W, H).data;
+    },
+    'ImageDecoder': async (blob, bytes) => {
+        if (!('ImageDecoder' in window)) throw new Error('this browser has none');
+        const d = new ImageDecoder({ data: bytes.slice(0), type: 'image/webp', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }), { image } = await d.decode();
+        const out = new Uint8Array(W * H * 4);
+        await image.copyTo(out, { format: 'RGBA' }); image.close();
+        return out;
+    }
+};
+
+const report = { decode: true, at: new Date().toISOString(), agent: navigator.userAgent, ways: {} };
+try {
+    const [bytes, bin] = await Promise.all([get('sh0.webp'), get('sh0.bin')]), truth = new Uint8Array(bin);
+    const adapter = await navigator.gpu?.requestAdapter({ powerPreference: 'high-performance' });
+    device = await adapter?.requestDevice();
+    report.gpu = !!device;
+    report.info = adapter?.info ? { vendor: adapter.info.vendor, arch: adapter.info.architecture } : null;
+    device?.addEventListener('uncapturederror', (e) => (report.gpuErrors ??= []).push(e.error.message.slice(0, 200)));
+    for (const [name, way] of Object.entries(WAYS)) {
+        const runs = [];
+        // three at once, as a scan loads its images together
+        const one = async () => {
+            const began = performance.now();
+            try { const px = await way(new Blob([bytes]), bytes); return { ms: Math.round(performance.now() - began), ...judge(px, truth) }; } catch (err) { return { failed: String(err.message ?? err).slice(0, 160) }; }
+        };
+        runs.push(...await Promise.all([one(), one(), one()]));
+        report.ways[name] = runs;
+        const r = runs.reduce((a, b) => (b.failed || (b.off ?? 0) > (a.off ?? 0) ? b : a)), li = document.createElement('li');
+        const [cls, word] = r.failed ? ['near', 'not available'] : r.off === 0 ? ['ok', 'exact'] : r.ifMultiplied < r.off ? ['bad', 'darkened'] : ['near', 'close'];
+        li.innerHTML = `${name}: <b class="${cls}">${word}</b><small></small>`;
+        li.querySelector('small').textContent = r.failed ?? `off by ${r.off} of 255 on average, ${r.worst} at worst, ${r.ms} ms`;
+        list.append(li);
+        await new Promise((ok) => setTimeout(ok, 60));
+    }
+    // one flat colour, 200 100 50 at a quarter opacity: enough for the viewer to find out for itself?
+    const flat = async (b64, w, h) => [...(await gpuRead(await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))]), NONE), w, h)).slice(0, 4)];
+    report.probe = { large: await flat('UklGRkIAAABXRUJQVlA4TDUAAAAvQ8PPEAdQsiJXpkABAUnS//2BEf3P+M9//vOf//znP//5z3/+85///Oc///nPf/7zn/9PBQA=', 836, 832), small: await flat('UklGRh4AAABXRUJQVlA4TBEAAAAvB8ABEAdQsiJXpkCBiOh/AAA=', 8, 8) };
+} catch (err) { report.failed = String(err.stack ?? err).slice(0, 500); }
+const sent = await fetch('../report', { method: 'POST', body: JSON.stringify(report) }).then((r) => r.ok, () => false);
+say.textContent = report.failed ? `It stopped: ${report.failed}` : sent ? 'Done, and sent to the computer. You can close this page.' : 'Done, but it could not be sent. A screenshot of this page will do.';
+window.__report = report;
+</script>
+</html>
